@@ -197,6 +197,30 @@ export class MailboxStore {
     }
   }
 
+  /** Turns a message into a follow-up task in the CRM activity list. */
+  async createTask(title: string, body: string): Promise<boolean> {
+    const workspaceId = this.workspace.id();
+    if (!workspaceId) return false;
+    this.saving.set(true);
+    this.error.set(null);
+    try {
+      await this.api.createActivity(workspaceId, {
+        type: 'task',
+        title,
+        body,
+        priority: 'normal',
+        status: 'open',
+      });
+      this.toasts.show({ messageKey: 'mailbox.taskCreated', messageParams: {} });
+      return true;
+    } catch (error) {
+      this.error.set(error);
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
   async send(input: MailboxSendInput): Promise<boolean> {
     const workspaceId = this.workspace.id();
     const accountId = this.selectedAccountId();

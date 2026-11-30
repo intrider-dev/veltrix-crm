@@ -1,0 +1,474 @@
+<div class="l-page mailbox-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('mailbox.title') }}</h1>
+      <p>{{ summary() }}</p>
+      @if (store.selectedAccount()?.syncState === 'error') {
+        <p class="text-critical" role="status">{{ i18n.t('mailbox.syncFailed') }}</p>
+      }
+    </div>
+    @if (hasAccount()) {
+      <div class="l-page-actions">
+        <button class="c-button c-button-primary" type="button" (click)="startCompose()">
+          <app-icon name="add" />{{ i18n.t('mailbox.write') }}
+        </button>
+      </div>
+    }
+  </header>
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.load()" />
+  }
+
+  @if (hasAccount()) {
+    <section class="mail-workspace">
+      <nav class="folders" [attr.aria-label]="i18n.t('mailbox.folders')">
+        <div class="folder-list">
+          @for (folder of store.folders(); track folder.id) {
+            <button
+              type="button"
+              class="folder"
+              [attr.aria-current]="folder.id === store.selectedFolderId() ? 'page' : null"
+              (click)="store.selectFolder(folder.id)"
+            >
+              <span class="folder-name">{{ folder.displayName }}</span>
+              @if (folder.unreadCount > 0) {
+                <span class="folder-count">{{ folder.unreadCount }}</span>
+              }
+            </button>
+          } @empty {
+            <p class="folders-empty">{{ i18n.t('mailbox.syncFirst') }}</p>
+          }
+        </div>
+
+        @if (store.selectedAccount(); as account) {
+          <div class="account-card">
+            @if (store.accounts().length > 1) {
+              <mat-select
+                panelClass="crm-select-panel"
+                class="crm-select account-select"
+                [aria-label]="i18n.t('mailbox.account')"
+                [value]="store.selectedAccountId()"
+                (selectionChange)="store.selectAccount($event.value)"
+              >
+                @for (option of store.accounts(); track option.id) {
+                  <mat-option [value]="option.id">{{ option.displayName }}</mat-option>
+                }
+              </mat-select>
+            } @else {
+              <strong>{{ account.displayName }}</strong>
+            }
+            <span class="account-email">{{ account.email }}</span>
+            <span class="account-state" [class.text-critical]="account.syncState === 'error'">{{
+              i18n.t(syncStateKey(account.syncState))
+            }}</span>
+            <div class="account-actions">
+              <button
+                class="c-button c-button-sm icon-only"
+                type="button"
+                [class.is-spinning]="store.syncing()"
+                [disabled]="store.syncing()"
+                [attr.aria-busy]="store.syncing()"
+                [attr.aria-label]="i18n.t(store.syncing() ? 'mailbox.syncing' : 'mailbox.sync')"
+                [attr.title]="i18n.t(store.syncing() ? 'mailbox.syncing' : 'mailbox.sync')"
+                (click)="store.sync()"
+              >
+                <app-icon name="refresh" />
+              </button>
+              <button
+                class="c-button c-button-sm c-button-ghost icon-only"
+                type="button"
+                [attr.aria-label]="i18n.t('mailbox.accountSettings')"
+                [attr.title]="i18n.t('mailbox.accountSettings')"
+                (click)="startAccountEdit(account)"
+              >
+                <app-icon name="settings" />
+              </button>
+            </div>
+          </div>
+        }
+      </nav>
+
+      <div
+        class="threads"
+        role="list"
+        [attr.aria-label]="i18n.t('mailbox.messages')"
+        [attr.aria-busy]="store.loading()"
+      >
+        @if (store.loading() && store.messages().length === 0) {
+          @for (row of skeletonRows; track row) {
+            <div class="thread thread-skeleton" role="listitem" aria-hidden="true">
+              <span class="skeleton"></span>
+              <span class="skeleton"></span>
+              <span class="skeleton"></span>
+            </div>
+          }
+        } @else {
+          @for (message of store.messages(); track message.id) {
+            <div role="listitem">
+              <button
+                type="button"
+                class="thread"
+                [class.is-unread]="isUnread(message)"
+                [attr.aria-current]="message.id === store.selectedMessage()?.id ? 'true' : null"
+                (click)="store.openMessage(message)"
+              >
+                <span class="thread-top">
+                  @if (isUnread(message)) {
+                    <span class="unread-dot" aria-hidden="true"></span>
+                    <span class="visually-hidden">{{ i18n.t('mailbox.unread') }}</span>
+                  }
+                  <span class="thread-from">{{ senderLabel(message) }}</span>
+                  @if (message.hasAttachments) {
+                    <app-icon class="thread-attachment" name="attachment" />
+                    <span class="visually-hidden">{{ i18n.t('mailbox.hasAttachments') }}</span>
+                  }
+                  <time class="thread-time" [attr.datetime]="message.receivedAt">{{
+                    listTime(message.receivedAt)
+                  }}</time>
+                </span>
+                <span class="thread-subject">{{
+                  message.subject || i18n.t('mailbox.noSubject')
+                }}</span>
+                @if (message.snippet) {
+                  <span class="thread-snippet">{{ message.snippet }}</span>
+                }
+              </button>
+            </div>
+          } @empty {
+            <p class="threads-empty" role="listitem">{{ i18n.t('mailbox.emptyFolder') }}</p>
+          }
+          @if (store.nextCursor()) {
+            <div role="listitem" class="load-more">
+              <button class="c-button c-button-sm" type="button" (click)="store.loadMore()">
+                {{ i18n.t('mailbox.loadMore') }}
+              </button>
+            </div>
+          }
+        }
+      </div>
+
+      <article class="reading" [attr.aria-label]="i18n.t('mailbox.reading')">
+        @if (store.selectedMessage(); as message) {
+          <header class="reading-header">
+            <h2>{{ message.subject || i18n.t('mailbox.noSubject') }}</h2>
+            <button
+              class="c-button c-button-ghost c-button-sm icon-only"
+              type="button"
+              [attr.aria-label]="i18n.t('mailbox.reply')"
+              [attr.title]="i18n.t('mailbox.reply')"
+              (click)="reply(message)"
+            >
+              <app-icon name="undo" />
+            </button>
+          </header>
+          <div class="reading-from">
+            <span class="c-avatar c-avatar-md" aria-hidden="true">{{ initials(message) }}</span>
+            <span class="from-text">
+              <strong>{{ senderLabel(message) }}</strong>
+              <span
+                >{{ message.sender.address }}
+                @if (recipientsLabel(message)) {
+                  → {{ recipientsLabel(message) }}
+                }
+              </span>
+            </span>
+            <time [attr.datetime]="message.receivedAt">{{ readingTime(message.receivedAt) }}</time>
+          </div>
+          @if (store.loading() && !store.messageBody()) {
+            <div
+              class="reading-body-skeleton"
+              role="status"
+              [attr.aria-label]="i18n.t('common.app.loading')"
+            >
+              <span class="skeleton"></span>
+              <span class="skeleton"></span>
+              <span class="skeleton"></span>
+            </div>
+          } @else {
+            <div class="reading-body">{{ store.messageBody() || message.snippet }}</div>
+          }
+          @if (message.hasAttachments) {
+            <div class="attachments">
+              <span class="attachment-chip">
+                <app-icon name="file" />{{ i18n.t('mailbox.attachmentsNotice') }}
+              </span>
+            </div>
+          }
+          <div class="reading-actions">
+            <button class="c-button" type="button" (click)="reply(message)">
+              <app-icon name="undo" />{{ i18n.t('mailbox.reply') }}
+            </button>
+            @if (permissions.allows('records.create')) {
+              <button
+                class="c-button c-button-ghost"
+                type="button"
+                [disabled]="store.saving()"
+                [attr.aria-busy]="store.saving()"
+                (click)="createTask(message)"
+              >
+                <app-icon name="activity" />{{ i18n.t('mailbox.createTask') }}
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="reading-empty">{{ i18n.t('mailbox.selectMessage') }}</p>
+        }
+      </article>
+    </section>
+  } @else if (!store.loading()) {
+    <section class="mail-empty" aria-labelledby="mail-empty-title">
+      <app-icon name="mail" />
+      <h2 id="mail-empty-title">{{ i18n.t('mailbox.emptyTitle') }}</h2>
+      <p>{{ i18n.t('mailbox.emptyDescription') }}</p>
+      <button class="c-button c-button-primary" type="button" (click)="startAccountCreate()">
+        {{ i18n.t('mailbox.addAccount') }}
+      </button>
+    </section>
+  }
+
+  @if (drawer()) {
+    <button
+      class="entity-drawer-scrim"
+      type="button"
+      (click)="closeDrawer()"
+      [attr.aria-label]="i18n.t('common.action.close')"
+    ></button>
+  }
+
+  @if (drawer() === 'account') {
+    <aside
+      class="entity-create-drawer"
+      role="dialog"
+      aria-modal="true"
+      cdkTrapFocus
+      aria-labelledby="mailbox-account-title"
+    >
+      <header>
+        <h2 id="mailbox-account-title">
+          {{ i18n.t(editingAccount() ? 'mailbox.editAccount' : 'mailbox.newAccount') }}
+        </h2>
+        <button
+          mat-icon-button
+          type="button"
+          (click)="closeDrawer()"
+          [attr.aria-label]="i18n.t('common.action.close')"
+        >
+          <app-icon name="close" />
+        </button>
+      </header>
+      <form class="entity-create-form" (submit)="submitAccount($event)">
+        <div class="entity-create-body">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.displayName') }}</mat-label>
+            <input
+              #drawerFirstField
+              matInput
+              [value]="accountModel().displayName"
+              (input)="setAccountField('displayName', textValue($event))"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('common.field.email') }}</mat-label>
+            <input
+              matInput
+              type="email"
+              autocomplete="email"
+              [value]="accountModel().email"
+              (input)="setAccountField('email', textValue($event))"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.username') }}</mat-label>
+            <input
+              matInput
+              autocomplete="username"
+              [value]="accountModel().username"
+              (input)="setAccountField('username', textValue($event))"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.password') }}</mat-label>
+            <input
+              matInput
+              type="password"
+              autocomplete="new-password"
+              [placeholder]="
+                i18n.t(editingAccount() ? 'mailbox.passwordKeep' : 'mailbox.passwordRequired')
+              "
+              [value]="accountModel().password"
+              (input)="setAccountField('password', textValue($event))"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.imapHost') }}</mat-label>
+            <input
+              matInput
+              [value]="accountModel().imapHost"
+              (input)="setAccountField('imapHost', textValue($event))"
+            />
+          </mat-form-field>
+          <div class="field-pair">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ i18n.t('mailbox.imapPort') }}</mat-label>
+              <mat-select
+                panelClass="crm-select-panel"
+                [value]="accountModel().imapPort"
+                (selectionChange)="setAccountField('imapPort', $event.value)"
+              >
+                <mat-option [value]="993">993</mat-option>
+                <mat-option [value]="143">143</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ i18n.t('mailbox.security') }}</mat-label>
+              <mat-select
+                panelClass="crm-select-panel"
+                [value]="accountModel().imapSecurity"
+                (selectionChange)="setAccountField('imapSecurity', $event.value)"
+              >
+                <mat-option value="tls">TLS</mat-option>
+                <mat-option value="starttls">STARTTLS</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.smtpHost') }}</mat-label>
+            <input
+              matInput
+              [value]="accountModel().smtpHost"
+              (input)="setAccountField('smtpHost', textValue($event))"
+            />
+          </mat-form-field>
+          <div class="field-pair">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ i18n.t('mailbox.smtpPort') }}</mat-label>
+              <mat-select
+                panelClass="crm-select-panel"
+                [value]="accountModel().smtpPort"
+                (selectionChange)="setAccountField('smtpPort', $event.value)"
+              >
+                <mat-option [value]="465">465</mat-option>
+                <mat-option [value]="587">587</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ i18n.t('mailbox.security') }}</mat-label>
+              <mat-select
+                panelClass="crm-select-panel"
+                [value]="accountModel().smtpSecurity"
+                (selectionChange)="setAccountField('smtpSecurity', $event.value)"
+              >
+                <mat-option value="tls">TLS</mat-option>
+                <mat-option value="starttls">STARTTLS</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+          <label class="sync-toggle">
+            <input
+              type="checkbox"
+              [checked]="accountModel().syncEnabled"
+              (change)="setAccountField('syncEnabled', checkedValue($event))"
+            />
+            <span>{{ i18n.t('mailbox.syncEnabled') }}</span>
+          </label>
+        </div>
+        <footer class="entity-create-actions">
+          @if (editingAccount(); as account) {
+            <button
+              class="c-button c-button-ghost danger-text"
+              type="button"
+              [disabled]="store.saving()"
+              (click)="deleteAccount(account)"
+            >
+              {{ i18n.t('mailbox.deleteAccount') }}
+            </button>
+          }
+          <span class="footer-spacer"></span>
+          <button mat-button type="button" (click)="closeDrawer()">
+            {{ i18n.t('common.action.cancel') }}
+          </button>
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="store.saving() || !accountValid()"
+            [attr.aria-busy]="store.saving()"
+          >
+            {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+          </button>
+        </footer>
+      </form>
+    </aside>
+  }
+
+  @if (drawer() === 'compose') {
+    <aside
+      class="entity-create-drawer"
+      role="dialog"
+      aria-modal="true"
+      cdkTrapFocus
+      aria-labelledby="mailbox-compose-title"
+    >
+      <header>
+        <h2 id="mailbox-compose-title">{{ i18n.t('mailbox.compose') }}</h2>
+        <button
+          mat-icon-button
+          type="button"
+          (click)="closeDrawer()"
+          [attr.aria-label]="i18n.t('common.action.close')"
+        >
+          <app-icon name="close" />
+        </button>
+      </header>
+      <form class="entity-create-form" (submit)="submitMessage($event)">
+        <div class="entity-create-body">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.to') }}</mat-label>
+            <input
+              #drawerFirstField
+              matInput
+              [value]="composeTo()"
+              (input)="composeTo.set(textValue($event))"
+            />
+            <mat-hint>{{ i18n.t('mailbox.addressHint') }}</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.cc') }}</mat-label>
+            <input matInput [value]="composeCc()" (input)="composeCc.set(textValue($event))" />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.subject') }}</mat-label>
+            <input
+              matInput
+              maxlength="2000"
+              [value]="composeSubject()"
+              (input)="composeSubject.set(textValue($event))"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ i18n.t('mailbox.message') }}</mat-label>
+            <textarea
+              matInput
+              rows="10"
+              [value]="composeBody()"
+              (input)="composeBody.set(textValue($event))"
+            ></textarea>
+          </mat-form-field>
+        </div>
+        <footer class="entity-create-actions">
+          <button mat-button type="button" (click)="closeDrawer()">
+            {{ i18n.t('common.action.cancel') }}
+          </button>
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="store.saving() || !composeValid()"
+            [attr.aria-busy]="store.saving()"
+          >
+            <app-icon name="send" />{{ i18n.t('mailbox.send') }}
+          </button>
+        </footer>
+      </form>
+    </aside>
+  }
+</div>
