@@ -5,6 +5,9 @@ import type { Lead, LeadInput, LeadStage, LeadStatus } from '../../core/api/api.
 import { WorkspaceStore } from '../../core/workspace/workspace.store';
 import { ToastService } from '../../shared/feedback/toast.service';
 
+/** A new lead untouched for longer than this many days is called out in red. */
+export const STALE_LEAD_DAYS = 2;
+
 @Injectable()
 export class LeadsStore {
   private readonly api = inject(ApiClient);

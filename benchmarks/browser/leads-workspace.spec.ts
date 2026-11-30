@@ -28,8 +28,8 @@ test("lead list, Kanban, details, discussion, and Gantt stay connected", async (
   const suffix = scenarioSuffix(testInfo.project.name);
   const leadName = `Qualified lead ${suffix}`;
   await page.getByRole("button", { name: "Add lead", exact: true }).click();
-  const editor = page.locator("section.editor");
-  await expect(editor.getByRole("heading", { name: "New lead" })).toBeVisible();
+  const editor = page.getByRole("dialog", { name: "New lead" });
+  await expect(editor).toBeVisible();
   await editor.getByLabel("Name", { exact: true }).fill(leadName);
   await editor
     .getByLabel("Email", { exact: true })
@@ -70,7 +70,10 @@ test("lead list, Kanban, details, discussion, and Gantt stay connected", async (
       response.request().method() === "PATCH" &&
       response.url().includes(`/leads/${leadId}/stage`),
   );
-  await sourceCard.locator("select").selectOption({ label: targetStageName });
+  await sourceCard.locator("mat-select").click();
+  await page
+    .getByRole("option", { name: targetStageName, exact: true })
+    .click();
   expect((await stageResponse).status()).toBe(200);
   await expect(
     targetStage.locator("article.lead-card").filter({ hasText: leadName }),
@@ -79,15 +82,18 @@ test("lead list, Kanban, details, discussion, and Gantt stay connected", async (
   await targetStage.getByRole("link", { name: leadName, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/leads/${leadId}$`));
   await waitForAppReady(page);
-  await page.getByLabel("Planned start").fill("2026-08-03");
-  await page.getByLabel("Expected close").fill("2026-08-14");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const leadEditor = page.getByRole("dialog", { name: "Edit lead" });
+  await leadEditor.getByLabel("Planned start").fill("2026-08-03");
+  await leadEditor.getByLabel("Expected close").fill("2026-08-14");
   const saveResponse = page.waitForResponse(
     (response) =>
       response.request().method() === "PUT" &&
       response.url().endsWith(`/leads/${leadId}`),
   );
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await leadEditor.getByRole("button", { name: "Save", exact: true }).click();
   expect((await saveResponse).status()).toBe(200);
+  await expect(leadEditor).toBeHidden();
 
   const discussion = page.locator("app-entity-chat");
   await expect(

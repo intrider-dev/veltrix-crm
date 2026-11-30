@@ -1,25 +1,47 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, signal } from '@angular/core';
-import { FormField, form, required, validate } from '@angular/forms/signals';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import type { ElementRef } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  Injector,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormField, email, form, required, validate } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 
-import type { LeadInput, LeadStage } from '../../core/api/api.types';
+import type { Lead, LeadInput, LeadStage } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
+import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
 import { RecordAssignmentsComponent } from '../../shared/assignments/record-assignments.component';
 import { CustomFieldEditorComponent } from '../../shared/custom-fields/custom-field-editor.component';
 import { PhoneInputComponent } from '../../shared/forms/phone-input.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
 import { EntityChatComponent } from '../chat/entity-chat.component';
+import { daysAgo, pluralText, shortDate } from '../contacts/client-format';
+import { MemberDirectory } from '../contacts/member-directory';
 import { LeadDetailsStore } from './lead-details.store';
+import { STALE_LEAD_DAYS } from './leads.store';
+
+type LeadTab = 'discussion' | 'assignments';
 
 @Component({
   selector: 'app-lead-details-page',
   imports: [
+    CdkTrapFocus,
     CustomFieldEditorComponent,
     EntityChatComponent,
     ErrorPanelComponent,
@@ -28,212 +50,15 @@ import { LeadDetailsStore } from './lead-details.store';
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
     PhoneInputComponent,
     RecordAssignmentsComponent,
     RouterLink,
   ],
   providers: [LeadDetailsStore],
-  template: `
-    <div class="page lead-details">
-      <a mat-button class="back-control" routerLink="/leads"
-        ><app-icon name="back" />{{ i18n.t('leads.back') }}</a
-      >
-      @if (store.loading()) {
-        <div class="panel skeleton loading"></div>
-      } @else if (store.loadError() && !store.lead()) {
-        <app-error-panel [error]="store.loadError()" (retry)="load()" />
-      } @else if (store.lead(); as lead) {
-        <header class="panel hero">
-          <span class="mark"><app-icon name="lead" /></span>
-          <div>
-            <p>{{ i18n.t('leads.details') }}</p>
-            <h1>{{ lead.name }}</h1>
-            <span>{{ store.stageName(lead.stageId) }}</span>
-          </div>
-          @if (lead.status !== 'converted' && permissions.allows('leads.update')) {
-            <div class="outcomes">
-              <button mat-button type="button" (click)="lose()">
-                {{ i18n.t('leads.markLost') }}
-              </button>
-              <button mat-flat-button type="button" (click)="convert()">
-                {{ i18n.t('leads.markWon') }}
-              </button>
-            </div>
-          } @else if (lead.convertedDealId) {
-            <a mat-flat-button [routerLink]="['/deals', lead.convertedDealId]">{{
-              i18n.t('leads.openDeal')
-            }}</a>
-          }
-        </header>
-        @if (store.mutationError()) {
-          <app-error-panel [error]="store.mutationError()" [retryable]="false" />
-        }
-        <div class="detail-grid">
-          <section class="panel editor">
-            <h2>{{ i18n.t('leads.overview') }}</h2>
-            <form (submit)="save($event)">
-              <div class="record-fields">
-                <div class="fields">
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('common.field.name') }}</mat-label
-                    ><input matInput [formField]="leadForm.name"
-                  /></mat-form-field>
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('common.field.email') }}</mat-label
-                    ><input matInput type="email" [formField]="leadForm.email"
-                  /></mat-form-field>
-                  <app-phone-input
-                    [formField]="leadForm.phone"
-                    [label]="i18n.t('common.field.phone')"
-                    (validityChange)="phoneValid.set($event)"
-                  />
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('leads.company') }}</mat-label
-                    ><input matInput [formField]="leadForm.companyName"
-                  /></mat-form-field>
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('leads.jobTitle') }}</mat-label
-                    ><input matInput [formField]="leadForm.jobTitle"
-                  /></mat-form-field>
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('leads.source') }}</mat-label
-                    ><input matInput [formField]="leadForm.source"
-                  /></mat-form-field>
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('leads.plannedStart') }}</mat-label
-                    ><input matInput type="date" [formField]="leadForm.plannedStartDate"
-                  /></mat-form-field>
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('leads.expectedClose') }}</mat-label
-                    ><input matInput type="date" [formField]="leadForm.expectedCloseDate"
-                  /></mat-form-field>
-                  <label class="native-field"
-                    ><span>{{ i18n.t('leads.stage') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      class="crm-select"
-                      [aria-label]="i18n.t('leads.stage')"
-                      [formField]="leadForm.stageId"
-                    >
-                      @for (stage of openStages(); track stage.id) {
-                        <mat-option [value]="stage.id">{{ stage.displayName }}</mat-option>
-                      }
-                    </mat-select></label
-                  >
-                </div>
-                <app-custom-field-editor
-                  entityType="lead"
-                  [values]="customFields()"
-                  (valuesChange)="customFields.set($event)"
-                />
-              </div>
-              @if (permissions.allows('leads.update') && lead.status !== 'converted') {
-                <div class="actions">
-                  <button mat-flat-button type="submit" [disabled]="store.saving()">
-                    {{ i18n.t('common.action.save') }}
-                  </button>
-                </div>
-              }
-            </form>
-          </section>
-          <section class="panel assignments">
-            <app-record-assignments
-              resourceType="lead"
-              [resourceId]="lead.id"
-              [version]="lead.version"
-              (versionChange)="store.setVersion($event)"
-            />
-          </section>
-        </div>
-        <app-entity-chat entityType="lead" [entityId]="lead.id" />
-      }
-    </div>
-  `,
-  styles: `
-    .lead-details {
-      max-width: 86rem;
-    }
-    .loading {
-      min-height: 18rem;
-    }
-    .back-control {
-      width: fit-content;
-      min-height: 2.5rem;
-      color: var(--text-muted);
-      text-decoration: none;
-    }
-    .back-control app-icon {
-      margin-inline-end: 0.4rem;
-    }
-    .hero {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 1rem;
-      padding: 1.1rem;
-    }
-    .hero h1,
-    .hero p {
-      margin: 0;
-    }
-    .hero p {
-      color: var(--text-muted);
-      font-size: 0.75rem;
-      text-transform: uppercase;
-    }
-    .mark {
-      display: grid;
-      width: 3rem;
-      height: 3rem;
-      place-items: center;
-      border-radius: 0.75rem;
-      color: var(--brand);
-      background: var(--brand-soft);
-    }
-    .outcomes {
-      display: flex;
-      gap: 0.5rem;
-    }
-    .detail-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
-      gap: 1rem;
-    }
-    .editor,
-    .assignments {
-      padding: 1rem;
-    }
-    .editor h2 {
-      margin: 0 0 1rem;
-    }
-    .fields {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
-    }
-    .record-fields {
-      display: grid;
-      gap: 1rem;
-    }
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 1rem;
-    }
-    @media (max-width: 820px) {
-      .detail-grid,
-      .fields {
-        grid-template-columns: 1fr;
-      }
-      .hero {
-        grid-template-columns: auto 1fr;
-      }
-      .outcomes {
-        grid-column: 1 / -1;
-      }
-    }
-  `,
+  templateUrl: './lead-details.page.html',
+  styleUrl: './lead-details.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LeadDetailsPage {
@@ -241,7 +66,12 @@ export class LeadDetailsPage {
   readonly store = inject(LeadDetailsStore);
   readonly i18n = inject(I18nService);
   readonly permissions = inject(Permissions);
+  readonly members = inject(MemberDirectory);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  readonly tabs: readonly LeadTab[] = ['discussion', 'assignments'];
+  readonly tab = signal<LeadTab>('discussion');
+  readonly editOpen = signal(false);
   readonly customFields = signal<Record<string, unknown>>({});
   readonly phoneValid = signal(true);
   readonly model = signal({
@@ -257,34 +87,90 @@ export class LeadDetailsPage {
   });
   readonly leadForm = form(this.model, (schema) => {
     required(schema.name);
+    email(schema.email);
     validate(schema.phone, ({ value }) =>
       !value() || this.phoneValid()
         ? undefined
         : { kind: 'phone', message: this.i18n.t('common.validation.phone') },
     );
   });
+  readonly canEdit = computed(
+    () => this.permissions.allows('leads.update') && this.store.lead()?.status !== 'converted',
+  );
+  readonly stage = computed(() => {
+    const lead = this.store.lead();
+    return lead ? (this.store.stages().find((stage) => stage.id === lead.stageId) ?? null) : null;
+  });
+  readonly staleDays = computed(() => {
+    const lead = this.store.lead();
+    if (!lead || lead.status !== 'new') return 0;
+    const days = daysAgo(lead.updatedAt);
+    return days > STALE_LEAD_DAYS ? days : 0;
+  });
+  readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreButton');
+  private editTrigger: HTMLElement | null = null;
   private readonly routeLoad = effect(() => void this.load(this.id()));
+
   async load(id = this.id()): Promise<void> {
     const lead = await this.store.load(id);
-    if (!lead) return;
-    this.model.set({
-      name: lead.name,
-      email: lead.email ?? '',
-      phone: lead.phone ?? '',
-      companyName: lead.companyName ?? '',
-      jobTitle: lead.jobTitle ?? '',
-      source: lead.source ?? '',
-      plannedStartDate: lead.plannedStartDate ?? '',
-      expectedCloseDate: lead.expectedCloseDate ?? '',
-      stageId: lead.stageId,
-    });
-    this.customFields.set({ ...lead.customFields });
+    if (lead) this.resetModel(lead);
   }
+
+  openEdit(event?: Event): void {
+    const lead = this.store.lead();
+    if (!lead) return;
+    this.editTrigger =
+      (event?.currentTarget as HTMLElement | null) ?? this.moreButton()?.nativeElement ?? null;
+    this.resetModel(lead);
+    this.editOpen.set(true);
+    focusAfterNextRender(this.injector, () => this.nameInput()?.nativeElement);
+  }
+
+  closeEdit(): void {
+    this.editOpen.set(false);
+    const trigger = this.editTrigger;
+    focusAfterNextRender(this.injector, () => trigger ?? this.moreButton()?.nativeElement);
+  }
+
+  @HostListener('document:keydown.escape')
+  closeOnEscape(): void {
+    if (this.editOpen()) this.closeEdit();
+  }
+
+  tabKeydown(event: KeyboardEvent): void {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = this.tabs.indexOf(this.tab());
+    const next = this.tabs[(index + step + this.tabs.length) % this.tabs.length] ?? 'discussion';
+    this.tab.set(next);
+    focusAfterNextRender(this.injector, () => document.getElementById(`lead-tab-${next}`));
+  }
+
+  tabKey(tab: LeadTab): AppMessageKey {
+    return tab === 'discussion' ? 'leads.details.tabDiscussion' : 'leads.details.tabAssignments';
+  }
+
   openStages(): readonly LeadStage[] {
     return this.store
       .stages()
       .filter((stage) => stage.category !== 'converted' && stage.systemKey !== 'converted');
   }
+
+  stageLabel(stage: LeadStage | null, lead: Lead): string {
+    if (stage?.systemKey) return this.i18n.t(`leads.status.${stage.systemKey}` as AppMessageKey);
+    return stage?.displayName ?? this.i18n.t(`leads.status.${lead.status}` as AppMessageKey);
+  }
+
+  staleLabel(days: number): string {
+    return pluralText(this.i18n, 'leads.details.staleDays', days);
+  }
+
+  dateLabel(value: string): string {
+    return shortDate(this.i18n, value);
+  }
+
   async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const lead = this.store.lead();
@@ -308,16 +194,34 @@ export class LeadDetailsPage {
     };
     if (!(await this.store.save(body))) return;
     const stage = this.store.stages().find((item) => item.id === value.stageId);
-    if (stage && stage.id !== lead.stageId) await this.store.move(stage);
+    if (stage && stage.id !== lead.stageId && !(await this.store.move(stage))) return;
+    this.closeEdit();
   }
+
   async lose(): Promise<void> {
     const stage =
       this.store.stages().find((item) => item.category === 'disqualified' && item.isDefault) ??
       this.store.stages().find((item) => item.category === 'disqualified');
     if (stage) await this.store.move(stage);
   }
+
   async convert(): Promise<void> {
     const result = await this.store.win();
     if (result?.dealId) await this.router.navigate(['/deals', result.dealId]);
+  }
+
+  private resetModel(lead: Lead): void {
+    this.model.set({
+      name: lead.name,
+      email: lead.email ?? '',
+      phone: lead.phone ?? '',
+      companyName: lead.companyName ?? '',
+      jobTitle: lead.jobTitle ?? '',
+      source: lead.source ?? '',
+      plannedStartDate: lead.plannedStartDate ?? '',
+      expectedCloseDate: lead.expectedCloseDate ?? '',
+      stageId: lead.stageId,
+    });
+    this.customFields.set({ ...lead.customFields });
   }
 }

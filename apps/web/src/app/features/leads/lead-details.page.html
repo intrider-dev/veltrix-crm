@@ -1,0 +1,303 @@
+<div class="record-page">
+  <div class="record-top">
+    <a
+      class="c-button c-button-ghost c-button-sm"
+      routerLink="/leads"
+      [attr.aria-label]="i18n.t('leads.back')"
+      ><app-icon name="back" />{{ i18n.t('common.nav.leads') }}</a
+    >
+    @if (store.lead(); as lead) {
+      <div class="record-actions">
+        @if (lead.status !== 'converted' && permissions.allows('leads.update')) {
+          @if (lead.status !== 'disqualified') {
+            <button type="button" class="c-button" [disabled]="store.saving()" (click)="lose()">
+              {{ i18n.t('leads.markLost') }}
+            </button>
+          }
+          <button
+            type="button"
+            class="c-button c-button-primary"
+            [disabled]="store.saving()"
+            (click)="convert()"
+          >
+            {{ i18n.t('leads.markWon') }}
+          </button>
+        } @else if (lead.convertedDealId) {
+          <a class="c-button c-button-primary" [routerLink]="['/deals', lead.convertedDealId]">{{
+            i18n.t('leads.openDeal')
+          }}</a>
+        }
+        @if (canEdit()) {
+          <button
+            #moreButton
+            type="button"
+            class="c-button icon-only"
+            [matMenuTriggerFor]="moreMenu"
+            [attr.aria-label]="i18n.t('contacts.details.more')"
+          >
+            <app-icon name="ellipsis" />
+          </button>
+          <mat-menu #moreMenu="matMenu" xPosition="before">
+            <button mat-menu-item type="button" (click)="openEdit()">
+              <app-icon name="edit" />{{ i18n.t('common.action.edit') }}
+            </button>
+          </mat-menu>
+        }
+      </div>
+    }
+  </div>
+
+  @if (store.loading()) {
+    <div class="record-skeleton" [attr.aria-busy]="true">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  } @else if (store.loadError() && !store.lead()) {
+    <app-error-panel class="record-error" [error]="store.loadError()" (retry)="load()" />
+  } @else if (store.lead(); as lead) {
+    <header class="record-title">
+      <h1>{{ lead.name }}</h1>
+      @if (lead.companyName || lead.jobTitle) {
+        <p>
+          {{ lead.companyName }}{{ lead.companyName && lead.jobTitle ? ', ' : ''
+          }}{{ lead.jobTitle }}
+        </p>
+      }
+    </header>
+
+    @if (store.mutationError() && !editOpen()) {
+      <app-error-panel class="record-error" [error]="store.mutationError()" [retryable]="false" />
+    }
+
+    <section class="record-facts" [attr.aria-label]="i18n.t('contacts.details.facts')">
+      <div class="fact">
+        <span>{{ i18n.t('leads.stage') }}</span>
+        <strong>{{ stageLabel(stage(), lead) }}</strong>
+        @if (staleDays()) {
+          <small class="text-critical">{{ staleLabel(staleDays()) }}</small>
+        }
+      </div>
+      <div class="fact">
+        <span>{{ i18n.t('leads.source') }}</span>
+        <strong>{{ lead.source || '—' }}</strong>
+      </div>
+      <div class="fact">
+        <span>{{ i18n.t('leads.expectedClose') }}</span>
+        <strong class="tabular">{{
+          lead.expectedCloseDate ? dateLabel(lead.expectedCloseDate) : '—'
+        }}</strong>
+        @if (lead.plannedStartDate) {
+          <small class="tabular"
+            >{{ i18n.t('leads.plannedStart') }}: {{ dateLabel(lead.plannedStartDate) }}</small
+          >
+        }
+      </div>
+      <div class="fact">
+        <span>{{ i18n.t('common.field.owner') }}</span>
+        <strong>{{ members.name(lead.ownerId) ?? i18n.t('contacts.details.noOwner') }}</strong>
+      </div>
+    </section>
+
+    <div class="record-body">
+      <div class="record-main">
+        <div class="record-tabs" role="tablist" [attr.aria-label]="lead.name">
+          @for (item of tabs; track item) {
+            <button
+              type="button"
+              role="tab"
+              [id]="'lead-tab-' + item"
+              [attr.aria-selected]="tab() === item"
+              [attr.aria-controls]="'lead-panel-' + item"
+              [tabindex]="tab() === item ? 0 : -1"
+              (click)="tab.set(item)"
+              (keydown)="tabKeydown($event)"
+            >
+              {{ i18n.t(tabKey(item)) }}
+            </button>
+          }
+        </div>
+        <div
+          role="tabpanel"
+          [id]="'lead-panel-' + tab()"
+          [attr.aria-labelledby]="'lead-tab-' + tab()"
+        >
+          @if (tab() === 'discussion') {
+            <app-entity-chat entityType="lead" [entityId]="lead.id" />
+          } @else {
+            <app-record-assignments
+              resourceType="lead"
+              [resourceId]="lead.id"
+              [version]="lead.version"
+              (versionChange)="store.setVersion($event)"
+            />
+          }
+        </div>
+      </div>
+
+      <aside class="record-aside">
+        <section class="kv-section" aria-labelledby="lead-contacts-title">
+          <header>
+            <h2 id="lead-contacts-title">{{ i18n.t('leads.details.contacts') }}</h2>
+          </header>
+          <dl>
+            <div>
+              <dt>{{ i18n.t('common.field.phone') }}</dt>
+              <dd class="tabular">
+                @if (lead.phone) {
+                  <a [href]="'tel:' + lead.phone">{{ lead.phone }}</a>
+                } @else {
+                  —
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>{{ i18n.t('common.field.email') }}</dt>
+              <dd>
+                @if (lead.email) {
+                  <a [href]="'mailto:' + lead.email">{{ lead.email }}</a>
+                } @else {
+                  —
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>{{ i18n.t('leads.company') }}</dt>
+              <dd>
+                {{ lead.companyName || '—' }}
+                @if (lead.jobTitle) {
+                  <small>{{ lead.jobTitle }}</small>
+                }
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <section class="kv-section" aria-labelledby="lead-dates-title">
+          <header>
+            <h2 id="lead-dates-title">{{ i18n.t('leads.details.dates') }}</h2>
+            @if (canEdit()) {
+              <button
+                type="button"
+                class="c-button c-button-ghost c-button-sm"
+                (click)="openEdit($event)"
+              >
+                {{ i18n.t('common.action.edit') }}
+              </button>
+            }
+          </header>
+          <dl>
+            <div>
+              <dt>{{ i18n.t('leads.plannedStart') }}</dt>
+              <dd class="tabular">
+                {{ lead.plannedStartDate ? dateLabel(lead.plannedStartDate) : '—' }}
+              </dd>
+            </div>
+            <div>
+              <dt>{{ i18n.t('leads.expectedClose') }}</dt>
+              <dd class="tabular">
+                {{ lead.expectedCloseDate ? dateLabel(lead.expectedCloseDate) : '—' }}
+              </dd>
+            </div>
+            <div>
+              <dt>{{ i18n.t('leads.table.created') }}</dt>
+              <dd class="tabular">{{ dateLabel(lead.createdAt) }}</dd>
+            </div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+  }
+</div>
+
+@if (editOpen() && store.lead(); as lead) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeEdit()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="edit-lead-title"
+  >
+    <header>
+      <h2 id="edit-lead-title">{{ i18n.t('leads.details.editTitle') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeEdit()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <form class="entity-create-form" (submit)="save($event)" novalidate>
+      <div class="entity-create-body">
+        @if (store.mutationError()) {
+          <app-error-panel [error]="store.mutationError()" [retryable]="false" />
+        }
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('common.field.name') }}</mat-label
+          ><input #nameInput matInput [formField]="leadForm.name"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('common.field.email') }}</mat-label
+          ><input matInput type="email" [formField]="leadForm.email"
+        /></mat-form-field>
+        <app-phone-input
+          [formField]="leadForm.phone"
+          [label]="i18n.t('common.field.phone')"
+          (validityChange)="phoneValid.set($event)"
+        />
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('leads.company') }}</mat-label
+          ><input matInput [formField]="leadForm.companyName"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('leads.jobTitle') }}</mat-label
+          ><input matInput [formField]="leadForm.jobTitle"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('leads.source') }}</mat-label
+          ><input matInput [formField]="leadForm.source"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('leads.plannedStart') }}</mat-label
+          ><input matInput type="date" [formField]="leadForm.plannedStartDate"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('leads.expectedClose') }}</mat-label
+          ><input matInput type="date" [formField]="leadForm.expectedCloseDate"
+        /></mat-form-field>
+        <label class="native-field"
+          ><span>{{ i18n.t('leads.stage') }}</span
+          ><mat-select
+            panelClass="crm-select-panel"
+            [aria-label]="i18n.t('leads.stage')"
+            [formField]="leadForm.stageId"
+          >
+            @for (stage of openStages(); track stage.id) {
+              <mat-option [value]="stage.id">{{ stageLabel(stage, lead) }}</mat-option>
+            }
+          </mat-select></label
+        >
+        <app-custom-field-editor
+          entityType="lead"
+          [values]="customFields()"
+          (valuesChange)="customFields.set($event)"
+        />
+      </div>
+      <footer class="entity-create-actions">
+        <button mat-button type="button" (click)="closeEdit()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button mat-flat-button type="submit" [disabled]="store.saving()">
+          {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+        </button>
+      </footer>
+    </form>
+  </aside>
+}

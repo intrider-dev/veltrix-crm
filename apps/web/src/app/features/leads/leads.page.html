@@ -1,0 +1,448 @@
+<div class="l-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('common.nav.leads') }}</h1>
+      <p>{{ summary() }}</p>
+      @if (staleCount()) {
+        <p class="text-critical">{{ staleLine() }}</p>
+      }
+    </div>
+    <div class="l-page-actions">
+      @if (permissions.allows('leads.create')) {
+        <button #leadCreateTrigger mat-flat-button type="button" (click)="openCreate()">
+          <app-icon name="add" />{{ i18n.t('leads.add') }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="l-toolbar">
+    @if (store.viewMode() !== 'kanban') {
+      <button type="button" class="c-button" [matMenuTriggerFor]="stageMenu">
+        <app-icon name="kanban" />{{ stageFilterLabel() }}
+      </button>
+      <mat-menu #stageMenu="matMenu">
+        <button
+          mat-menu-item
+          type="button"
+          role="menuitemradio"
+          [attr.aria-checked]="!store.stageId()"
+          (click)="setStage('')"
+        >
+          {{ i18n.t('leads.filters.allStages') }}
+          @if (!store.stageId()) {
+            <app-icon class="menu-check" name="check" />
+          }
+        </button>
+        @for (stage of store.stages(); track stage.id) {
+          <button
+            mat-menu-item
+            type="button"
+            role="menuitemradio"
+            [attr.aria-checked]="store.stageId() === stage.id"
+            (click)="setStage(stage.id)"
+          >
+            {{ stageLabel(stage) }}
+            @if (store.stageId() === stage.id) {
+              <app-icon class="menu-check" name="check" />
+            }
+          </button>
+        }
+      </mat-menu>
+    }
+    <button type="button" class="c-button" [matMenuTriggerFor]="statusMenu">
+      <app-icon name="filter" />{{ statusFilterLabel() }}
+    </button>
+    <mat-menu #statusMenu="matMenu">
+      <button
+        mat-menu-item
+        type="button"
+        role="menuitemradio"
+        [attr.aria-checked]="!store.status()"
+        (click)="setStatus('')"
+      >
+        {{ i18n.t('leads.status.all') }}
+        @if (!store.status()) {
+          <app-icon class="menu-check" name="check" />
+        }
+      </button>
+      @for (status of filterStatuses; track status) {
+        <button
+          mat-menu-item
+          type="button"
+          role="menuitemradio"
+          [attr.aria-checked]="store.status() === status"
+          (click)="setStatus(status)"
+        >
+          {{ i18n.t(statusKey(status)) }}
+          @if (store.status() === status) {
+            <app-icon class="menu-check" name="check" />
+          }
+        </button>
+      }
+    </mat-menu>
+    <div class="c-segment" role="group" [attr.aria-label]="i18n.t('leads.view.switcher')">
+      @for (mode of viewModes; track mode) {
+        <button
+          type="button"
+          [class.selected]="store.viewMode() === mode"
+          [attr.aria-pressed]="store.viewMode() === mode"
+          (click)="store.setViewMode(mode)"
+        >
+          <app-icon [name]="viewIcons[mode]" />{{ viewModeLabel(mode) }}
+        </button>
+      }
+    </div>
+    <span class="l-toolbar-spacer"></span>
+    <form class="c-search-field" role="search" (submit)="filter($event)">
+      <app-icon name="search" />
+      <label class="visually-hidden" for="lead-search">{{ i18n.t('leads.search') }}</label>
+      <input
+        id="lead-search"
+        type="search"
+        [placeholder]="i18n.t('leads.search')"
+        [value]="store.query()"
+        (input)="store.query.set(inputValue($event))"
+      />
+    </form>
+  </div>
+
+  @if (store.loadError()) {
+    <app-error-panel [error]="store.loadError()" (retry)="store.load()" />
+  }
+  @if (store.stageError()) {
+    <app-error-panel [error]="store.stageError()" (retry)="retryStages()" />
+  }
+
+  @if (store.viewMode() === 'list') {
+    <section class="c-table lead-table" [attr.aria-busy]="store.loading()">
+      @if (store.loading() && store.leads().length === 0) {
+        <div class="list-skeleton" [attr.aria-label]="i18n.t('common.result.loading')">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      } @else if (store.leads().length === 0) {
+        <div class="table-empty">
+          <p>{{ i18n.t('leads.empty') }}</p>
+          @if (store.query() || store.status() || store.stageId()) {
+            <button type="button" class="c-button" (click)="clearFilters()">
+              {{ i18n.t('leads.filters.reset') }}
+            </button>
+          }
+        </div>
+      } @else {
+        <div role="table" [attr.aria-label]="i18n.t('common.nav.leads')">
+          <div class="c-table-head" role="row">
+            <span role="columnheader">{{ i18n.t('leads.table.lead') }}</span>
+            <span role="columnheader">{{ i18n.t('leads.stage') }}</span>
+            <span role="columnheader" class="col-source">{{ i18n.t('leads.source') }}</span>
+            <span role="columnheader" class="col-owner">{{ i18n.t('common.field.owner') }}</span>
+            <span role="columnheader" class="col-updated">{{ i18n.t('leads.table.updated') }}</span>
+            <span role="columnheader" class="c-cell-end col-created">{{
+              i18n.t('leads.table.created')
+            }}</span>
+            <span role="columnheader"
+              ><span class="visually-hidden">{{ i18n.t('leads.table.actions') }}</span></span
+            >
+          </div>
+          @for (lead of store.leads(); track lead.id) {
+            <div class="c-table-row interactive" role="row">
+              <span role="cell" class="c-cell-stack">
+                <a class="row-link" [routerLink]="['/leads', lead.id]">{{ lead.name }}</a>
+                <span>{{ leadCaption(lead) }}</span>
+              </span>
+              <span role="cell">
+                <span class="c-badge" [class]="badgeTone(lead)">
+                  @if (badgeIcon(lead); as icon) {
+                    <app-icon [name]="icon" />
+                  }
+                  {{ leadStageLabel(lead) }}
+                </span>
+              </span>
+              <span role="cell" class="col-source ellipsis">{{ lead.source || '—' }}</span>
+              <span role="cell" class="col-owner owner-cell">
+                @if (members.name(lead.ownerId); as owner) {
+                  <span class="c-avatar" aria-hidden="true">{{ members.initials(owner) }}</span>
+                  <span class="ellipsis">{{ owner }}</span>
+                } @else {
+                  —
+                }
+              </span>
+              <span role="cell" class="col-updated tabular" [class.text-critical]="isStale(lead)">
+                <time [attr.datetime]="lead.updatedAt">{{ updatedLabel(lead) }}</time>
+              </span>
+              <span role="cell" class="c-cell-end col-created tabular">
+                <time [attr.datetime]="lead.createdAt">{{ dateLabel(lead.createdAt) }}</time>
+              </span>
+              <span role="cell" class="row-actions">
+                <button
+                  mat-icon-button
+                  type="button"
+                  [attr.aria-label]="i18n.t('leads.table.assignLead', { name: lead.name })"
+                  (click)="openAssignments(lead, $event)"
+                >
+                  <app-icon name="users" />
+                </button>
+              </span>
+            </div>
+          }
+        </div>
+      }
+    </section>
+  } @else if (store.viewMode() === 'kanban') {
+    <section class="lead-kanban" cdkDropListGroup [attr.aria-busy]="store.loading()">
+      @for (stage of store.boardStages(); track stage.id) {
+        <article class="lead-stage">
+          <header>
+            <h2>{{ stageLabel(stage) }}</h2>
+            <span class="tabular">{{ store.leadsFor(stage.id).length }}</span>
+          </header>
+          <div
+            class="lead-drop-zone"
+            cdkDropList
+            [id]="stage.id"
+            [cdkDropListData]="store.leadsFor(stage.id)"
+            [cdkDropListDisabled]="stage.category === 'converted'"
+            (cdkDropListDropped)="drop($event, stage)"
+          >
+            @for (lead of store.leadsFor(stage.id); track lead.id) {
+              <article
+                class="lead-card"
+                cdkDrag
+                [cdkDragData]="lead"
+                cdkDragPreviewClass="crm-kanban-drag-preview"
+                [cdkDragDisabled]="
+                  !permissions.allows('leads.update') || lead.status === 'converted'
+                "
+              >
+                <button
+                  class="drag-handle"
+                  type="button"
+                  cdkDragHandle
+                  tabindex="-1"
+                  aria-hidden="true"
+                >
+                  <app-icon name="grip" />
+                </button>
+                <h3>
+                  <a [routerLink]="['/leads', lead.id]">{{ lead.name }}</a>
+                </h3>
+                <p>{{ lead.companyName || lead.email || i18n.t('leads.noDetails') }}</p>
+                @if (lead.expectedCloseDate) {
+                  <time class="tabular" [attr.datetime]="lead.expectedCloseDate">{{
+                    dateLabel(lead.expectedCloseDate)
+                  }}</time>
+                }
+                @if (lead.status !== 'converted') {
+                  <label class="visually-hidden" [for]="'kanban-stage-' + lead.id">{{
+                    i18n.t('leads.stage')
+                  }}</label>
+                  <mat-select
+                    panelClass="crm-select-panel"
+                    [aria-label]="i18n.t('leads.stage')"
+                    [id]="'kanban-stage-' + lead.id"
+                    [ngModel]="lead.stageId"
+                    [disabled]="!permissions.allows('leads.update')"
+                    (ngModelChange)="moveFromSelect(lead, $event)"
+                  >
+                    @for (target of editableStages(); track target.id) {
+                      <mat-option [value]="target.id">{{ stageLabel(target) }}</mat-option>
+                    }
+                  </mat-select>
+                } @else {
+                  <span class="c-badge c-badge-positive"
+                    ><app-icon name="checkCircle" />{{ leadStageLabel(lead) }}</span
+                  >
+                }
+              </article>
+            } @empty {
+              <p class="stage-empty">{{ i18n.t('leads.emptyStage') }}</p>
+            }
+            @if (store.nextCursorByStage()[stage.id]) {
+              <button
+                type="button"
+                class="c-button c-button-ghost c-button-sm load-more"
+                [disabled]="store.loading()"
+                (click)="store.loadMoreStage(stage.id)"
+              >
+                {{ i18n.t('leads.loadMore') }}
+              </button>
+            }
+          </div>
+        </article>
+      }
+    </section>
+  } @else {
+    <section class="lead-gantt" [attr.aria-busy]="store.loading()">
+      <header class="gantt-range tabular">
+        <time>{{ rangeLabel().start }}</time>
+        <time>{{ rangeLabel().end }}</time>
+      </header>
+      <div class="gantt-grid">
+        @for (lead of store.scheduledLeads(); track lead.id) {
+          <a class="gantt-label" [routerLink]="['/leads', lead.id]">{{ lead.name }}</a>
+          <div class="gantt-track">
+            <a
+              class="gantt-bar"
+              tabindex="-1"
+              [routerLink]="['/leads', lead.id]"
+              [style.inset-inline-start.%]="ganttStart(lead)"
+              [style.width.%]="ganttWidth(lead)"
+              ><span>{{ leadStageLabel(lead) }}</span></a
+            >
+          </div>
+        } @empty {
+          <p class="gantt-empty">{{ i18n.t('leads.unscheduled') }}</p>
+        }
+      </div>
+      @if (unscheduledLeads().length) {
+        <details class="unscheduled">
+          <summary>{{ i18n.t('leads.unscheduled') }} · {{ unscheduledLeads().length }}</summary>
+          <ul>
+            @for (lead of unscheduledLeads(); track lead.id) {
+              <li>
+                <a [routerLink]="['/leads', lead.id]">{{ lead.name }}</a>
+              </li>
+            }
+          </ul>
+        </details>
+      }
+    </section>
+  }
+
+  @if (store.nextCursor()) {
+    <button
+      type="button"
+      class="c-button load-more-page"
+      [disabled]="store.loading()"
+      (click)="store.load(false)"
+    >
+      {{ i18n.t('leads.loadMore') }}
+    </button>
+  }
+</div>
+
+@if (selectedLead(); as lead) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeAssignments()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    aria-labelledby="lead-assignments-title"
+  >
+    <header>
+      <h2 id="lead-assignments-title">{{ lead.name }}</h2>
+      <button
+        #assignmentClose
+        mat-icon-button
+        type="button"
+        (click)="closeAssignments()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <div class="entity-create-body">
+      <app-record-assignments
+        resourceType="lead"
+        [resourceId]="lead.id"
+        [version]="lead.version"
+        (versionChange)="assignmentVersionChanged(lead, $event)"
+      />
+    </div>
+  </aside>
+}
+
+@if (createOpen()) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeCreate()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="new-lead-title"
+  >
+    <header>
+      <h2 id="new-lead-title">{{ i18n.t('leads.createTitle') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeCreate()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <form class="entity-create-form" (submit)="create($event)" novalidate>
+      <div class="entity-create-body">
+        @if (store.formError()) {
+          <app-error-panel class="form-error" [error]="store.formError()" [retryable]="false" />
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('common.field.name') }}</mat-label>
+          <input #nameInput matInput [formField]="leadForm.name" autocomplete="off" />
+          @if (leadForm.name().touched() && leadForm.name().invalid()) {
+            <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('common.field.email') }}</mat-label>
+          <input matInput type="email" [formField]="leadForm.email" inputmode="email" />
+          @if (leadForm.email().touched() && leadForm.email().invalid()) {
+            <mat-error>{{ i18n.t('auth.validation.email') }}</mat-error>
+          }
+        </mat-form-field>
+        <app-phone-input
+          [formField]="leadForm.phone"
+          [label]="i18n.t('common.field.phone')"
+          (validityChange)="phoneValid.set($event)"
+        />
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('leads.company') }}</mat-label>
+          <input matInput [formField]="leadForm.companyName" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('leads.jobTitle') }}</mat-label>
+          <input matInput [formField]="leadForm.jobTitle" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('leads.source') }}</mat-label>
+          <input matInput [formField]="leadForm.source" />
+        </mat-form-field>
+        <label class="native-field">
+          <span>{{ i18n.t('leads.stage') }}</span>
+          <mat-select
+            panelClass="crm-select-panel"
+            [aria-label]="i18n.t('leads.stage')"
+            [formField]="leadForm.stageId"
+          >
+            @for (stage of editableStages(); track stage.id) {
+              <mat-option [value]="stage.id">{{ stageLabel(stage) }}</mat-option>
+            }
+          </mat-select>
+        </label>
+      </div>
+      <footer class="entity-create-actions">
+        <button mat-button type="button" (click)="closeCreate()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button mat-flat-button type="submit" [disabled]="store.saving()">
+          {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
+        </button>
+      </footer>
+    </form>
+  </aside>
+}
