@@ -27,10 +27,10 @@ interface StageAccessDraft {
   selector: 'app-stage-access-editor',
   imports: [ErrorPanelComponent, MatButtonModule, MatCheckboxModule],
   template: `
-    <section class="panel access-editor" aria-labelledby="stage-access-title">
+    <section class="access-editor" aria-labelledby="stage-access-title">
       <header>
         <div>
-          <h2 id="stage-access-title">{{ i18n.t('stageAccess.title', { name: stageName() }) }}</h2>
+          <h3 id="stage-access-title">{{ i18n.t('stageAccess.title', { name: stageName() }) }}</h3>
           <p>{{ i18n.t('stageAccess.subtitle') }}</p>
         </div>
         <button mat-button type="button" (click)="closed.emit()">
@@ -102,68 +102,80 @@ interface StageAccessDraft {
   `,
   styles: `
     .access-editor {
-      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
     }
     header {
       display: flex;
-      align-items: flex-start;
+      align-items: flex-end;
       justify-content: space-between;
-      gap: 1rem;
-      padding: 1rem;
-      border-bottom: 1px solid var(--border);
+      gap: var(--space-4);
+      padding-block-end: var(--space-3);
+      border-bottom: 1px solid var(--color-border-default);
     }
-    h2,
+    h3,
     p {
       margin: 0;
     }
-    h2 {
+    h3 {
       font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.5rem;
     }
     header p,
     .inheritance-note,
     small {
-      color: var(--text-muted);
+      color: var(--color-text-secondary);
     }
     header p {
-      margin-top: 0.25rem;
-      font-size: 0.85rem;
+      margin-top: var(--space-1);
+      font-size: 0.875rem;
+      line-height: 1.25rem;
     }
-    .loading,
-    .inheritance-note,
-    .actions {
-      padding: 0.85rem 1rem;
+    .inheritance-note {
+      font-size: 0.75rem;
+      line-height: 1rem;
     }
     .rule-header,
     .rule-row {
       display: grid;
       grid-template-columns: minmax(12rem, 1fr) repeat(4, minmax(5rem, 0.35fr));
       align-items: center;
-      min-height: 3.25rem;
-      padding: 0 1rem;
-      border-bottom: 1px solid var(--border);
+      gap: var(--space-4);
+      padding-inline: var(--space-4);
     }
     .rule-header {
-      min-height: 2.5rem;
-      color: var(--text-muted);
-      background: var(--surface-subtle);
+      padding-block: var(--space-2);
+      border-bottom: 1px solid var(--color-border-strong);
+      color: var(--color-text-secondary);
       font-size: 0.75rem;
-      font-weight: 650;
+      font-weight: 500;
+      line-height: 1rem;
+    }
+    .rule-row {
+      min-height: 3rem;
+      border-bottom: 1px solid var(--color-border-subtle);
+      background: var(--color-bg-surface);
+      font-size: 0.875rem;
     }
     .rule-row > div {
       display: grid;
-      gap: 0.15rem;
+      gap: var(--space-0-5);
+    }
+    .rule-row strong {
+      font-weight: 500;
+    }
+    .rule-row small {
+      font-size: 0.75rem;
     }
     .rule-row mat-checkbox,
     .rule-header span:not(:first-child) {
       justify-self: center;
     }
-    .inheritance-note {
-      font-size: 0.8rem;
-    }
     .actions {
       display: flex;
       justify-content: flex-end;
-      padding-top: 0;
     }
     @media (max-width: 760px) {
       .rule-table {
