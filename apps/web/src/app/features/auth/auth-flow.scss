@@ -1,147 +1,290 @@
+// Shared form anatomy for the sign-in and onboarding screens:
+// label above, 40 px control, helper or error below.
 :host {
   display: block;
   min-height: 100dvh;
 }
 
-form {
-  display: grid;
-  gap: 0.55rem;
+form,
+.flow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-mat-form-field,
-.submit {
-  width: 100%;
+.field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  > label {
+    color: var(--color-text-primary);
+  }
 }
 
-:host ::ng-deep .mat-mdc-text-field-wrapper {
-  background: rgb(8 15 28 / 34%);
+.control {
+  display: flex;
+  min-height: var(--size-control-md);
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  border: var(--border-width-default) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  transition: border-color var(--duration-hover) ease;
+
+  input {
+    width: 100%;
+    min-width: 0;
+    height: calc(var(--size-control-md) - 2px);
+    flex: 1 1 auto;
+    padding: 0;
+    border: 0;
+    color: var(--color-text-primary);
+    background: transparent;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    outline: none;
+  }
+
+  input::placeholder {
+    color: var(--color-text-tertiary);
+  }
+
+  input:read-only {
+    color: var(--color-text-secondary);
+  }
+
+  &:has(input:focus-visible) {
+    border-color: var(--color-border-focus);
+    outline: 2px solid var(--color-border-focus);
+    outline-offset: 2px;
+  }
+
+  &.invalid {
+    border-color: var(--color-border-critical);
+  }
+
+  &.readonly {
+    background: var(--color-bg-sunken);
+  }
 }
 
-:host ::ng-deep .mdc-notched-outline__leading,
-:host ::ng-deep .mdc-notched-outline__notch,
-:host ::ng-deep .mdc-notched-outline__trailing {
-  border-color: #344057 !important;
+@media (hover: hover) {
+  .control:not(:has(input:focus-visible), .invalid, .readonly):hover {
+    border-color: var(--color-text-secondary);
+  }
 }
 
-:host ::ng-deep .mat-mdc-form-field-focus-overlay {
+// iOS zooms into inputs smaller than 16 px.
+@media (pointer: coarse) {
+  .control input {
+    font-size: 1rem;
+  }
+}
+
+.trailing-button {
+  display: inline-grid;
+  width: var(--size-control-md);
+  height: calc(var(--size-control-md) - 2px);
+  flex: 0 0 auto;
+  place-items: center;
+  margin-inline-end: calc(-1 * var(--space-3));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
   background: transparent;
+  cursor: pointer;
+
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
-:host ::ng-deep .mat-mdc-input-element,
-:host ::ng-deep .mdc-floating-label,
-:host ::ng-deep .mat-mdc-form-field-icon-prefix,
-:host ::ng-deep .mat-mdc-form-field-icon-suffix {
-  color: #dbe4f5 !important;
+@media (hover: hover) {
+  .trailing-button:hover {
+    color: var(--color-text-primary);
+  }
 }
 
-:host ::ng-deep .mat-mdc-input-element::placeholder {
-  color: #718097;
+.hint,
+.field-error {
+  margin: 0;
 }
 
-:host ::ng-deep .mat-mdc-form-field-icon-prefix {
-  padding-left: 0.8rem;
-  color: #7f8da5 !important;
-}
-
-// Authentication fields use persistent external labels. Suppress Material's
-// floating required marker so it can never remain as an orphaned asterisk.
-:host ::ng-deep .mat-mdc-form-field-required-marker {
-  display: none;
-}
-
-.field-label {
-  color: #cbd5e7;
-  font-size: 0.85rem;
-}
-
-.forgot-link,
-.account-switch a {
-  color: #9d87ff;
-  text-decoration: none;
-}
-
-.forgot-link:hover,
-.account-switch a:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2rem;
-}
-
-.forgot-link {
-  justify-self: end;
-  margin-top: -0.65rem;
-  font-size: 0.85rem;
-}
-
-.visibility-button {
-  color: #8090a8 !important;
-}
-
-.submit {
-  min-height: 3.25rem;
-  margin-top: 0.65rem;
-  border-radius: 0.65rem;
-  color: white !important;
-  background: linear-gradient(100deg, #6d4dff, #4e36d8) !important;
-  font-weight: 700;
-  box-shadow: 0 0.75rem 2rem rgb(80 55 216 / 22%);
-  transition:
-    transform 140ms var(--ease-out),
-    filter 140ms var(--ease-out);
-}
-
-.submit:hover:not(:disabled) {
-  filter: brightness(1.08);
-}
-
-.submit:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
-.secondary-action,
-.footer-link {
-  justify-self: center;
-  margin-top: 0.35rem;
-  color: #9d87ff !important;
-}
-
-.account-switch {
-  margin: 1.25rem 0 0;
-  color: #9aa8bd;
-  text-align: center;
-  font-size: 0.88rem;
-}
-
-.form-error,
-.success-panel,
-.token-warning {
-  margin: 0.15rem 0 0.35rem;
-  padding: 0.8rem 0.9rem;
-  border-radius: 0.6rem;
-  line-height: 1.45;
-}
-
-.form-error,
-.token-warning {
-  border: 1px solid rgb(248 113 113 / 28%);
-  color: #fca5a5;
-  background: rgb(127 29 29 / 20%);
+.hint {
+  color: var(--color-text-secondary);
 }
 
 .field-error {
-  margin: -0.5rem 0 0.65rem 1rem;
-  color: #fca5a5;
-  font-size: 0.75rem;
-  line-height: 1.35;
+  color: var(--color-text-critical);
 }
 
-.success-panel {
-  border: 1px solid rgb(52 211 153 / 25%);
-  color: #86efac;
-  background: rgb(6 78 59 / 24%);
+.text-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  color: var(--color-text-primary);
+  background: none;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .text-link:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+.c-button.wide {
+  width: 100%;
+}
+
+.c-button[aria-busy='true'] {
+  cursor: progress;
+}
+
+.flow-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--color-text-secondary);
+
+  .text-link {
+    align-self: auto;
+  }
+}
+
+// Banner: solid status fill, icon and text.
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-panel);
+  color: var(--color-text-primary);
+  background: var(--color-bg-sunken);
+
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+    flex: 0 0 auto;
+  }
+
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  &.critical {
+    color: var(--color-text-on-critical);
+    background: var(--color-status-critical);
+  }
+
+  &.positive {
+    color: var(--color-text-on-positive);
+    background: var(--color-status-positive);
+  }
+}
+
+// Material select styled as the same 40 px control.
+.select.mat-mdc-select {
+  display: block;
+  box-sizing: border-box;
+  min-height: var(--size-control-md);
+  border: var(--border-width-default) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  line-height: 1.25rem;
+  transition: border-color var(--duration-hover) ease;
+
+  &:focus-visible,
+  &[aria-expanded='true'] {
+    border-color: var(--color-border-focus);
+  }
+
+  &.invalid {
+    border-color: var(--color-border-critical);
+  }
+
+  ::ng-deep .mat-mdc-select-trigger {
+    min-height: calc(var(--size-control-md) - 2px);
+    padding-inline: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  ::ng-deep .mat-mdc-select-value {
+    color: var(--color-text-primary);
+  }
+
+  ::ng-deep .mat-mdc-select-value-text {
+    letter-spacing: 0;
+  }
+
+  // Chevron instead of Material's filled triangle.
+  ::ng-deep .mat-mdc-select-arrow-wrapper {
+    display: inline-grid;
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+    place-items: center;
+    color: var(--color-text-secondary);
+  }
+
+  ::ng-deep .mat-mdc-select-arrow {
+    width: 7px;
+    height: 7px;
+    border-inline-end: 1.5px solid currentColor;
+    border-block-end: 1.5px solid currentColor;
+    transform: translateY(-25%) rotate(45deg);
+
+    svg {
+      display: none;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .select.mat-mdc-select:not(:focus-visible, .invalid):hover {
+    border-color: var(--color-text-secondary);
+  }
+}
+
+@media (pointer: coarse) {
+  .select.mat-mdc-select {
+    font-size: 1rem;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .submit {
+  .control,
+  .select.mat-mdc-select {
     transition: none;
   }
 }

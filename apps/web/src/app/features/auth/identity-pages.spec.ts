@@ -91,6 +91,37 @@ describe('RegistrationPage', () => {
 });
 
 describe('PasswordResetPage', () => {
+  it('sends the reset email and blocks a repeat request during the cooldown', async () => {
+    vi.useFakeTimers();
+    const api = { requestPasswordReset: vi.fn().mockResolvedValue(undefined) };
+    await TestBed.configureTestingModule({
+      imports: [PasswordResetPage],
+      providers: [
+        provideRouter([]),
+        { provide: ApiClient, useValue: api },
+        { provide: I18nService, useValue: i18nStub },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PasswordResetPage);
+    const page = fixture.componentInstance;
+    page.requestModel.set({ email: 'ada@example.test' });
+
+    await page.request(new SubmitEvent('submit'));
+    await page.resend();
+
+    expect(api.requestPasswordReset).toHaveBeenCalledOnce();
+    expect(api.requestPasswordReset).toHaveBeenCalledWith({ email: 'ada@example.test' });
+    expect(page.complete()).toBe(true);
+    expect(page.cooldownLabel()).toBe('1:00');
+
+    vi.advanceTimersByTime(60_000);
+    expect(page.cooldown()).toBe(0);
+    await page.resend();
+    expect(api.requestPasswordReset).toHaveBeenCalledTimes(2);
+    fixture.destroy();
+    vi.useRealTimers();
+  });
+
   it('uses the query token when confirming a new password', async () => {
     const api = { confirmPasswordReset: vi.fn().mockResolvedValue(undefined) };
     await TestBed.configureTestingModule({

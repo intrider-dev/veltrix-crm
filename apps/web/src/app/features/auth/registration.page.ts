@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { FormField, email, form, minLength, required } from '@angular/forms/signals';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import type { SupportedLocale } from '@veltrix-crm/product-config';
 
@@ -10,106 +15,143 @@ import { ApiClient } from '../../core/api/api-client.service';
 import { ApiError } from '../../core/api/api-error';
 import type { DevelopmentRegistrationRequest, RegisteredUser } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { IconComponent } from '../../shared/icon/icon.component';
 import { AuthShellComponent } from './auth-shell.component';
+import { focusFirstInvalid } from './focus-invalid';
 import { identityErrorMessage } from './identity-error';
 
 @Component({
   selector: 'app-registration-page',
-  imports: [
-    AuthShellComponent,
-    FormField,
-    MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    RouterLink,
-  ],
+  imports: [AuthShellComponent, FormField, IconComponent, RouterLink],
   template: `
     <app-auth-shell
       [title]="i18n.t('identity.registration.title')"
-      [subtitle]="i18n.t('identity.registration.subtitle')"
+      [subtitle]="registered() ? '' : i18n.t('identity.registration.subtitle')"
     >
       @if (registered(); as user) {
-        <div class="success-panel" role="status" aria-live="polite">
-          {{ i18n.t('identity.registration.success', { email: user.email }) }}
+        <div class="flow">
+          <p class="banner positive t-body-md" role="status" aria-live="polite">
+            <app-icon name="checkCircle" />
+            <span>{{ i18n.t('identity.registration.success', { email: user.email }) }}</span>
+          </p>
+          <a class="c-button c-button-primary wide" routerLink="/login">
+            {{ i18n.t('identity.action.continueToLogin') }}
+          </a>
         </div>
-        <a mat-flat-button class="submit" routerLink="/login">
-          {{ i18n.t('identity.action.continueToLogin') }}
-        </a>
       } @else {
         <form (submit)="submit($event)" novalidate>
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('identity.registration.displayName') }}</mat-label>
-            <input matInput autocomplete="name" [formField]="registrationForm.displayName" />
-            @if (
-              registrationForm.displayName().touched() && registrationForm.displayName().invalid()
-            ) {
-              <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          <div class="field">
+            <label class="t-label-md" for="register-name">{{
+              i18n.t('identity.registration.displayName')
+            }}</label>
+            <div class="control" [class.invalid]="nameInvalid()">
+              <input
+                id="register-name"
+                autocomplete="name"
+                [attr.aria-invalid]="nameInvalid()"
+                [attr.aria-describedby]="nameInvalid() ? 'register-name-error' : null"
+                [formField]="registrationForm.displayName"
+              />
+            </div>
+            @if (nameInvalid()) {
+              <p class="field-error t-caption-md" id="register-name-error">
+                {{ i18n.t('auth.validation.required') }}
+              </p>
             }
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('auth.login.email') }}</mat-label>
-            <input
-              matInput
-              autocomplete="email"
-              inputmode="email"
-              [formField]="registrationForm.email"
-              [attr.aria-invalid]="emailServerError() ? 'true' : null"
-              [attr.aria-describedby]="emailServerError() ? 'registration-email-error' : null"
-              (input)="duplicateEmailError.set(false)"
-            />
-            @if (registrationForm.email().touched() && registrationForm.email().invalid()) {
-              <mat-error>{{ i18n.t('auth.validation.email') }}</mat-error>
+          </div>
+
+          <div class="field">
+            <label class="t-label-md" for="register-email">{{ i18n.t('auth.login.email') }}</label>
+            <div class="control" [class.invalid]="emailInvalid()">
+              <input
+                id="register-email"
+                type="email"
+                autocomplete="email"
+                inputmode="email"
+                spellcheck="false"
+                [attr.aria-invalid]="emailInvalid()"
+                [attr.aria-describedby]="emailInvalid() ? 'register-email-error' : null"
+                [formField]="registrationForm.email"
+                (input)="duplicateEmailError.set(false)"
+              />
+            </div>
+            @if (emailInvalid()) {
+              <p class="field-error t-caption-md" id="register-email-error" role="alert">
+                {{ emailServerError() ?? i18n.t('auth.validation.email') }}
+              </p>
             }
-          </mat-form-field>
-          @if (emailServerError()) {
-            <p class="field-error" id="registration-email-error" role="alert">
-              {{ emailServerError() }}
+          </div>
+
+          <div class="field">
+            <label class="t-label-md" for="register-password">{{
+              i18n.t('auth.login.password')
+            }}</label>
+            <div class="control" [class.invalid]="passwordInvalid()">
+              <input
+                id="register-password"
+                type="password"
+                autocomplete="new-password"
+                aria-describedby="register-password-hint"
+                [attr.aria-invalid]="passwordInvalid()"
+                [formField]="registrationForm.password"
+              />
+            </div>
+            <p
+              class="t-caption-md"
+              id="register-password-hint"
+              [class.hint]="!passwordInvalid()"
+              [class.field-error]="passwordInvalid()"
+            >
+              {{ i18n.t('identity.validation.passwordLength') }}
+            </p>
+          </div>
+
+          <div class="field">
+            <label class="t-label-md" for="register-confirm">{{
+              i18n.t('identity.field.confirmPassword')
+            }}</label>
+            <div class="control" [class.invalid]="confirmInvalid()">
+              <input
+                id="register-confirm"
+                type="password"
+                autocomplete="new-password"
+                [attr.aria-invalid]="confirmInvalid()"
+                [attr.aria-describedby]="confirmInvalid() ? 'register-confirm-error' : null"
+                [formField]="registrationForm.confirmPassword"
+              />
+            </div>
+            @if (confirmInvalid()) {
+              <p class="field-error t-caption-md" id="register-confirm-error">
+                {{
+                  i18n.t(
+                    passwordMismatch()
+                      ? 'identity.validation.passwordMismatch'
+                      : 'auth.validation.required'
+                  )
+                }}
+              </p>
+            }
+          </div>
+
+          @if (error()) {
+            <p class="banner critical t-body-md" role="alert">
+              <app-icon name="alert" /><span>{{ error() }}</span>
             </p>
           }
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('auth.login.password') }}</mat-label>
-            <input
-              matInput
-              type="password"
-              autocomplete="new-password"
-              [formField]="registrationForm.password"
-            />
-            @if (registrationForm.password().touched() && registrationForm.password().invalid()) {
-              <mat-error>{{ i18n.t('identity.validation.passwordLength') }}</mat-error>
-            }
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('identity.field.confirmPassword') }}</mat-label>
-            <input
-              matInput
-              type="password"
-              autocomplete="new-password"
-              [formField]="registrationForm.confirmPassword"
-            />
-            @if (
-              registrationForm.confirmPassword().touched() &&
-              (registrationForm.confirmPassword().invalid() || passwordMismatch())
-            ) {
-              <mat-error>{{
-                i18n.t(
-                  passwordMismatch()
-                    ? 'identity.validation.passwordMismatch'
-                    : 'auth.validation.required'
-                )
-              }}</mat-error>
-            }
-          </mat-form-field>
-          @if (error()) {
-            <div class="form-error" role="alert">{{ error() }}</div>
-          }
-          <button mat-flat-button class="submit" type="submit" [disabled]="pending()">
+          <button
+            class="c-button c-button-primary wide"
+            type="submit"
+            [disabled]="pending()"
+            [attr.aria-busy]="pending()"
+          >
             {{
               i18n.t(pending() ? 'identity.action.creatingAccount' : 'identity.registration.submit')
             }}
           </button>
-          <a mat-button class="footer-link" routerLink="/login">
-            {{ i18n.t('identity.action.backToLogin') }}
-          </a>
+          <p class="flow-footer t-body-md">
+            <span>{{ i18n.t('identity.registration.haveAccount') }}</span>
+            <a class="text-link" routerLink="/login">{{ i18n.t('identity.action.signIn') }}</a>
+          </p>
         </form>
       }
     </app-auth-shell>
@@ -155,7 +197,28 @@ export class RegistrationPage {
     this.registrationForm.confirmPassword().touched() &&
     this.model().password !== this.model().confirmPassword;
 
+  readonly nameInvalid = computed(
+    () =>
+      this.registrationForm.displayName().touched() &&
+      this.registrationForm.displayName().invalid(),
+  );
+  readonly emailInvalid = computed(
+    () =>
+      this.emailServerError() !== null ||
+      (this.registrationForm.email().touched() && this.registrationForm.email().invalid()),
+  );
+  readonly passwordInvalid = computed(
+    () => this.registrationForm.password().touched() && this.registrationForm.password().invalid(),
+  );
+  readonly confirmInvalid = computed(
+    () =>
+      this.registrationForm.confirmPassword().touched() &&
+      (this.registrationForm.confirmPassword().invalid() || this.passwordMismatch()),
+  );
+
   private readonly api = inject(ApiClient);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -170,8 +233,13 @@ export class RegistrationPage {
     this.registrationForm.displayName().markAsTouched();
     this.registrationForm.password().markAsTouched();
     this.registrationForm.confirmPassword().markAsTouched();
-    if (this.registrationForm().invalid() || this.model().password !== this.model().confirmPassword)
+    if (
+      this.registrationForm().invalid() ||
+      this.model().password !== this.model().confirmPassword
+    ) {
+      focusFirstInvalid(this.host, this.injector);
       return;
+    }
     this.pending.set(true);
     try {
       const value = this.model();
@@ -184,8 +252,10 @@ export class RegistrationPage {
       this.registered.set(await this.api.registerDevelopmentUser(body));
     } catch (error) {
       const emailError = this.registrationEmailError(error);
-      if (emailError) this.duplicateEmailError.set(true);
-      else this.submissionError.set(error);
+      if (emailError) {
+        this.duplicateEmailError.set(true);
+        focusFirstInvalid(this.host, this.injector);
+      } else this.submissionError.set(error);
     } finally {
       this.pending.set(false);
     }

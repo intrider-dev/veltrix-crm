@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { FormField, email, form, required } from '@angular/forms/signals';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
@@ -11,107 +16,132 @@ import { AuthStore } from '../../core/auth/auth.store';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { AuthShellComponent } from './auth-shell.component';
+import { focusFirstInvalid } from './focus-invalid';
 
 @Component({
   selector: 'app-login-page',
-  imports: [
-    AuthShellComponent,
-    FormField,
-    IconComponent,
-    MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    RouterLink,
-  ],
+  imports: [AuthShellComponent, FormField, IconComponent, RouterLink],
   template: `
     <app-auth-shell
       [title]="i18n.t(mfaChallenge() ? 'auth.mfa.title' : 'auth.login.title')"
-      [subtitle]="i18n.t(mfaChallenge() ? 'auth.mfa.subtitle' : 'auth.login.subtitle')"
+      [subtitle]="mfaChallenge() ? i18n.t('auth.mfa.subtitle') : ''"
     >
       @if (mfaChallenge()) {
         <form (submit)="verifyMFA($event)" novalidate>
-          <mat-form-field appearance="outline" [hideRequiredMarker]="true">
-            <mat-label>{{ i18n.t('auth.mfa.code') }}</mat-label>
-            <input
-              matInput
-              autocomplete="one-time-code"
-              inputmode="numeric"
-              [formField]="mfaForm.code"
-            />
-            <mat-hint>{{ i18n.t('auth.mfa.recoveryHint') }}</mat-hint>
-            @if (mfaForm.code().touched() && mfaForm.code().invalid()) {
-              <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          <div class="field">
+            <label class="t-label-md" for="login-mfa-code">{{ i18n.t('auth.mfa.code') }}</label>
+            <div class="control" [class.invalid]="mfaInvalid()">
+              <input
+                id="login-mfa-code"
+                autocomplete="one-time-code"
+                inputmode="numeric"
+                aria-describedby="login-mfa-hint login-mfa-error"
+                [attr.aria-invalid]="mfaInvalid()"
+                [formField]="mfaForm.code"
+              />
+            </div>
+            <p class="hint t-caption-md" id="login-mfa-hint">
+              {{ i18n.t('auth.mfa.recoveryHint') }}
+            </p>
+            @if (mfaInvalid()) {
+              <p class="field-error t-caption-md" id="login-mfa-error">
+                {{ i18n.t('auth.validation.required') }}
+              </p>
             }
-          </mat-form-field>
+          </div>
 
           @if (error()) {
-            <div class="form-error" role="alert">{{ error() }}</div>
+            <p class="banner critical t-body-md" role="alert">
+              <app-icon name="alert" /><span>{{ error() }}</span>
+            </p>
           }
 
-          <button mat-flat-button class="submit" type="submit" [disabled]="auth.pending()">
+          <button
+            class="c-button c-button-primary wide"
+            type="submit"
+            [disabled]="auth.pending()"
+            [attr.aria-busy]="auth.pending()"
+          >
             {{ i18n.t(auth.pending() ? 'web.login.progress' : 'auth.mfa.submit') }}
           </button>
-          <button mat-button class="secondary-action" type="button" (click)="backToPassword()">
+          <button class="c-button wide" type="button" (click)="backToPassword()">
             {{ i18n.t('auth.login.back') }}
           </button>
         </form>
       } @else {
         <form (submit)="submit($event)" novalidate>
-          <label class="field-label" for="login-email">{{ i18n.t('auth.login.email') }}</label>
-          <mat-form-field appearance="outline" [hideRequiredMarker]="true">
-            <app-icon matPrefix name="mail" />
-            <input
-              id="login-email"
-              matInput
-              autocomplete="username"
-              inputmode="email"
-              [placeholder]="i18n.t('auth.login.email')"
-              [formField]="loginForm.email"
-            />
-            @if (loginForm.email().touched() && loginForm.email().invalid()) {
-              <mat-error>{{ i18n.t('auth.validation.email') }}</mat-error>
+          <div class="field">
+            <label class="t-label-md" for="login-email">{{ i18n.t('auth.login.email') }}</label>
+            <div class="control" [class.invalid]="emailInvalid()">
+              <input
+                id="login-email"
+                type="email"
+                autocomplete="username"
+                inputmode="email"
+                spellcheck="false"
+                [attr.aria-invalid]="emailInvalid()"
+                [attr.aria-describedby]="emailInvalid() ? 'login-email-error' : null"
+                [formField]="loginForm.email"
+              />
+            </div>
+            @if (emailInvalid()) {
+              <p class="field-error t-caption-md" id="login-email-error">
+                {{ i18n.t('auth.validation.email') }}
+              </p>
             }
-          </mat-form-field>
+          </div>
 
-          <label class="field-label" for="login-password">{{
-            i18n.t('auth.login.password')
-          }}</label>
-          <mat-form-field appearance="outline" class="password-field" [hideRequiredMarker]="true">
-            <input
-              id="login-password"
-              matInput
-              autocomplete="current-password"
-              [placeholder]="i18n.t('auth.login.password')"
-              [type]="passwordVisible() ? 'text' : 'password'"
-              [formField]="loginForm.password"
-            />
-            <button
-              mat-icon-button
-              matSuffix
-              type="button"
-              class="visibility-button"
-              (click)="passwordVisible.set(!passwordVisible())"
-              [attr.aria-label]="i18n.t('auth.login.showPassword')"
-              [attr.aria-pressed]="passwordVisible()"
-            >
-              <app-icon [name]="passwordVisible() ? 'eyeOff' : 'eye'" />
-            </button>
-            @if (loginForm.password().touched() && loginForm.password().invalid()) {
-              <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          <div class="field">
+            <label class="t-label-md" for="login-password">{{
+              i18n.t('auth.login.password')
+            }}</label>
+            <div class="control" [class.invalid]="passwordInvalid()">
+              <input
+                id="login-password"
+                autocomplete="current-password"
+                [type]="passwordVisible() ? 'text' : 'password'"
+                [attr.aria-invalid]="passwordInvalid()"
+                [attr.aria-describedby]="passwordInvalid() ? 'login-password-error' : null"
+                [formField]="loginForm.password"
+              />
+              <button
+                type="button"
+                class="trailing-button"
+                (click)="passwordVisible.set(!passwordVisible())"
+                [attr.aria-label]="i18n.t('auth.login.showPassword')"
+                [attr.aria-pressed]="passwordVisible()"
+              >
+                <app-icon [name]="passwordVisible() ? 'eyeOff' : 'eye'" />
+              </button>
+            </div>
+            @if (passwordInvalid()) {
+              <p class="field-error t-caption-md" id="login-password-error">
+                {{ i18n.t('auth.validation.required') }}
+              </p>
             }
-          </mat-form-field>
-          <a class="forgot-link" routerLink="/password-reset">{{ i18n.t('auth.login.forgot') }}</a>
+          </div>
+
+          <a class="text-link t-body-md" routerLink="/password-reset">{{
+            i18n.t('auth.login.forgot')
+          }}</a>
 
           @if (error()) {
-            <div class="form-error" role="alert">{{ error() }}</div>
+            <p class="banner critical t-body-md" role="alert">
+              <app-icon name="alert" /><span>{{ error() }}</span>
+            </p>
           }
 
-          <button mat-flat-button class="submit" type="submit" [disabled]="auth.pending()">
+          <button
+            class="c-button c-button-primary wide"
+            type="submit"
+            [disabled]="auth.pending()"
+            [attr.aria-busy]="auth.pending()"
+          >
             {{ i18n.t(auth.pending() ? 'web.login.progress' : 'auth.login.submit') }}
           </button>
-          <p class="account-switch">
-            {{ i18n.t('auth.login.noAccount') }}
-            <a routerLink="/register">{{ i18n.t('auth.login.createAccount') }}</a>
+          <p class="flow-footer t-body-md">
+            <span>{{ i18n.t('auth.login.noAccount') }}</span>
+            <a class="text-link" routerLink="/register">{{ i18n.t('auth.login.createAccount') }}</a>
           </p>
         </form>
       }
@@ -140,6 +170,18 @@ export class LoginPage {
     required(schema.password);
   });
   readonly mfaForm = form(this.mfaModel, (schema) => required(schema.code));
+  readonly emailInvalid = computed(
+    () => this.loginForm.email().touched() && this.loginForm.email().invalid(),
+  );
+  readonly passwordInvalid = computed(
+    () => this.loginForm.password().touched() && this.loginForm.password().invalid(),
+  );
+  readonly mfaInvalid = computed(
+    () => this.mfaForm.code().touched() && this.mfaForm.code().invalid(),
+  );
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
   private readonly router = inject(Router);
   private readonly returnUrl = safeLocalReturnUrl(
@@ -152,6 +194,7 @@ export class LoginPage {
     if (this.loginForm().invalid()) {
       this.loginForm.email().markAsTouched();
       this.loginForm.password().markAsTouched();
+      focusFirstInvalid(this.host, this.injector);
       return;
     }
     try {
@@ -177,6 +220,7 @@ export class LoginPage {
     const challengeToken = this.mfaChallenge();
     if (!challengeToken || this.mfaForm().invalid()) {
       this.mfaForm.code().markAsTouched();
+      focusFirstInvalid(this.host, this.injector);
       return;
     }
     try {
