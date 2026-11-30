@@ -1,0 +1,153 @@
+<div class="l-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('common.nav.reports') }}</h1>
+      @if (summary()) {
+        <p class="tabular">{{ summary() }}</p>
+      }
+    </div>
+    @if (store.report(); as report) {
+      <div class="l-page-actions">
+        <button mat-flat-button type="button" (click)="exportCsv(report)">
+          <app-icon name="download" />{{ i18n.t('reports.export') }}
+        </button>
+      </div>
+    }
+  </header>
+
+  @if (!permissions.allows('reports.read')) {
+    <div class="error-panel" role="alert">{{ i18n.t('reports.permission') }}</div>
+  } @else {
+    @if (store.error()) {
+      <app-error-panel [error]="store.error()" (retry)="store.load()" />
+    }
+    <div class="reports-workspace">
+      <div class="reports-main">
+        <div
+          class="c-segment period-switch"
+          role="group"
+          [attr.aria-label]="i18n.t('reports.period')"
+        >
+          @for (days of periods; track days) {
+            <button
+              type="button"
+              [class.selected]="store.periodDays() === days"
+              [attr.aria-pressed]="store.periodDays() === days"
+              (click)="store.setPeriod(days)"
+            >
+              {{ i18n.t(periodKey(days)) }}
+            </button>
+          }
+        </div>
+
+        @if (store.loading() && !store.report()) {
+          <div class="skeleton skeleton-block" aria-busy="true"></div>
+          <div class="skeleton skeleton-block" aria-busy="true"></div>
+        } @else if (store.report(); as report) {
+          <section class="report-section" aria-labelledby="report-funnel">
+            <header class="section-head">
+              <h2 id="report-funnel">{{ i18n.t('reports.funnel') }}</h2>
+              <span>{{ i18n.t('reports.funnelNote') }}</span>
+            </header>
+            @for (row of funnel(); track row.key) {
+              <div class="bar-row">
+                <span class="bar-name">{{ row.name }}</span>
+                <span class="bar-wrap"><span class="bar" [style.width.%]="row.width"></span></span>
+                <strong class="bar-count t-numeric-md">{{ row.count }}</strong>
+                <span class="bar-end tabular">{{ row.end }}</span>
+              </div>
+            } @empty {
+              <p class="section-note">{{ i18n.t('reports.empty') }}</p>
+            }
+            @if (funnelInsight()) {
+              <p class="section-note insight">{{ funnelInsight() }}</p>
+            }
+          </section>
+
+          <section class="report-section" aria-labelledby="report-stages">
+            <header class="section-head">
+              <h2 id="report-stages">{{ i18n.t('reports.dealsByStage') }}</h2>
+              <span>{{ i18n.t('reports.stagesNote') }}</span>
+            </header>
+            @for (row of stages(); track row.key) {
+              <div class="bar-row">
+                <span class="bar-name" [title]="row.name">{{ row.name }}</span>
+                <span class="bar-wrap"><span class="bar" [style.width.%]="row.width"></span></span>
+                <strong class="bar-count t-numeric-md">{{ row.count }}</strong>
+                <span class="bar-end tabular">{{ row.end }}</span>
+              </div>
+            } @empty {
+              <p class="section-note">{{ i18n.t('reports.empty') }}</p>
+            }
+          </section>
+
+          <section class="report-section" aria-labelledby="report-activity">
+            <header class="section-head">
+              <h2 id="report-activity">{{ i18n.t('reports.activityTrend') }}</h2>
+              <span class="tabular">{{ report.overview.activityCount }}</span>
+            </header>
+            @if (report.activities.length > 0) {
+              <div
+                class="activity-bars"
+                role="img"
+                [attr.aria-label]="i18n.t('reports.activityChart')"
+              >
+                @for (day of report.activities; track day.date) {
+                  <div class="activity-day">
+                    <span [style.height.%]="activityHeight(day.count)" [title]="day.count"></span>
+                    <time class="tabular" [attr.datetime]="day.date">{{
+                      i18n.date(day.date, { month: 'short', day: 'numeric' })
+                    }}</time>
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="section-note">{{ i18n.t('reports.empty') }}</p>
+            }
+          </section>
+        }
+      </div>
+
+      @if (store.report()) {
+        <aside class="reports-side">
+          <section class="report-section" aria-labelledby="report-owners">
+            <header class="section-head">
+              <h2 id="report-owners">{{ i18n.t('reports.dealsByOwner') }}</h2>
+              <span>{{ i18n.t('reports.ownersNote') }}</span>
+            </header>
+            @for (owner of owners(); track owner.key) {
+              <div class="owner-row">
+                <span class="c-avatar" aria-hidden="true">{{ owner.initials }}</span>
+                <span class="owner-name">
+                  <span>{{ owner.name }}</span>
+                  <small class="tabular"
+                    >{{ i18n.t('reports.deals') }} {{ owner.deals }} · {{ i18n.t('reports.won') }}
+                    {{ owner.won }}</small
+                  >
+                </span>
+                <strong class="t-numeric-md">{{ owner.amount }}</strong>
+                <span class="owner-share tabular">{{ owner.share }}</span>
+              </div>
+            } @empty {
+              <p class="section-note">{{ i18n.t('reports.empty') }}</p>
+            }
+          </section>
+
+          <section class="report-section" aria-labelledby="report-figures">
+            <header class="section-head">
+              <h2 id="report-figures">{{ i18n.t('reports.figures') }}</h2>
+            </header>
+            <dl class="figure-list">
+              @for (figure of figures(); track figure.key) {
+                <div>
+                  <dt>{{ figure.label }}</dt>
+                  <dd class="t-numeric-md">{{ figure.value }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+        </aside>
+      }
+    </div>
+  }
+</div>

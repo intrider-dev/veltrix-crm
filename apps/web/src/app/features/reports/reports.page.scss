@@ -1,0 +1,235 @@
+:host {
+  display: block;
+}
+
+.reports-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 768fr) minmax(0, 344fr);
+  align-items: start;
+  column-gap: var(--space-12);
+  row-gap: var(--space-10);
+}
+
+.reports-main,
+.reports-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.period-switch {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.report-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--color-border-strong);
+
+  h2 {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+
+  > span {
+    flex: 0 0 auto;
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+
+.section-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+
+  &.insight {
+    color: var(--color-text-primary);
+  }
+}
+
+/* Horizontal bars: name, bar, count, value at the end. */
+.bar-row {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr) 48px 64px;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 36px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-wrap {
+  display: block;
+  height: 28px;
+  padding-inline-end: var(--space-8);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  background: var(--color-data-seq-2);
+}
+
+.bar-count {
+  text-align: end;
+}
+
+.bar-end {
+  color: var(--color-text-secondary);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.activity-bars {
+  display: flex;
+  height: 12rem;
+  align-items: stretch;
+  gap: var(--space-1);
+  overflow-x: auto;
+  padding-block-end: var(--space-1);
+}
+
+.activity-day {
+  display: grid;
+  min-width: 1.75rem;
+  flex: 0 0 1.75rem;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  gap: var(--space-1);
+
+  span {
+    display: block;
+    border-radius: var(--radius-2xs) var(--radius-2xs) 0 0;
+    background: var(--color-data-seq-3);
+  }
+
+  time {
+    color: var(--color-text-tertiary);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    writing-mode: vertical-rl;
+  }
+}
+
+/* Side column: managers and key figures. */
+.owner-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border-subtle);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.owner-name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+
+  span,
+  small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  small {
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+
+.owner-share {
+  color: var(--color-text-secondary);
+  text-align: end;
+}
+
+.figure-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
+    border-block-end: 1px solid var(--color-border-subtle);
+  }
+
+  dt {
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  dd {
+    margin: 0;
+    white-space: nowrap;
+  }
+}
+
+.skeleton-block {
+  height: 220px;
+}
+
+@media (max-width: 1100px) {
+  .reports-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .bar-row {
+    grid-template-columns: minmax(0, 1fr) 48px 64px;
+  }
+
+  .bar-wrap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-inline-end: 0;
+  }
+}
+
+/* The shared page header does not wrap yet; keep the title readable on narrow screens. */
+@media (max-width: 760px) {
+  .l-page-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+
+    .l-page-text {
+      flex: 1 1 100%;
+    }
+
+    .l-page-actions {
+      flex-wrap: wrap;
+    }
+  }
+}
