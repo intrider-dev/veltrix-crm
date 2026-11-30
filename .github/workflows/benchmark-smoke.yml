@@ -39,14 +39,17 @@ jobs:
       - name: Load deterministic small dataset
         run: docker compose run --rm --no-deps benchmark-seed seed --profile small
 
+      - name: Let the k6 container write its results
+        run: mkdir -p benchmarks/results && chmod 0777 benchmarks/results
+
       - name: Run short k6 smoke profile
         run: |
           docker compose --profile benchmark run --rm --no-deps \
             -e BASE_URL=http://app:8080 \
             -e K6_PROFILE=baseline \
-            -e K6_VUS=5 \
-            -e K6_WARMUP=10s \
-            -e K6_DURATION=30s \
+            -e CRM_BENCHMARK_VUS=5 \
+            -e CRM_BENCHMARK_WARMUP=10s \
+            -e CRM_BENCHMARK_DURATION=30s \
             -e K6_RESULT_PATH=/benchmarks/results/k6-smoke.summary.json \
             benchmark
 

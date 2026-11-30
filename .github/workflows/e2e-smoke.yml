@@ -50,6 +50,9 @@ jobs:
           docker compose logs --no-color app postgres
           exit 1
 
+      - name: Seed the dataset the smoke suite runs against
+        run: docker compose --profile benchmark run --rm --no-deps benchmark-seed seed --profile small
+
       - name: Run Playwright smoke suite
         run: pnpm exec playwright test --trace=retain-on-failure
 

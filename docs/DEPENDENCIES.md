@@ -59,7 +59,7 @@ Direct code intentionally avoids an ORM, cache client, broker client, search cli
 | PostgreSQL        | `postgres:18.4-bookworm`  | Relational data, RLS, FTS/trigram, jobs, outbox  | PostgreSQL License; image also contains Debian components under their licenses |
 | Application image | project `scratch` runtime | Static Go binary, healthcheck, CA bundle, assets | Project MIT plus bundled CA/license obligations                                |
 
-The build stages use `node:24.15.0-bookworm-slim` and `golang:1.26.5-bookworm`, but neither toolchain is copied into runtime.
+The build stages use `node:24.15.0-bookworm-slim` and `golang:1.26.11-bookworm`, but neither toolchain is copied into runtime.
 
 ## Optional Compose profiles
 
