@@ -1,9 +1,10 @@
 import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 
 import type {
@@ -16,7 +17,10 @@ import type {
 import { Permissions } from '../../core/auth/permissions';
 import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { SettingsDrawerComponent } from '../settings/settings-drawer.component';
+import { SettingsSectionHeaderComponent } from '../settings/settings-section-header.component';
 import { RolesStore } from './roles.store';
 
 interface RoleEditorModel {
@@ -24,6 +28,8 @@ interface RoleEditorModel {
   readonly baseRole: AssignableWorkspaceRole;
   readonly permissions: readonly Permission[];
 }
+
+const roleOrder: readonly WorkspaceRole[] = ['owner', 'admin', 'manager', 'sales', 'viewer'];
 
 const editablePermissions: readonly Permission[] = [
   'records.read',
@@ -53,65 +59,140 @@ const editablePermissions: readonly Permission[] = [
   imports: [
     ErrorPanelComponent,
     FormField,
+    IconComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
+    SettingsDrawerComponent,
+    SettingsSectionHeaderComponent,
   ],
   providers: [RolesStore],
   template: `
-    <div class="page settings-feature">
-      <header class="page-header">
-        <div>
-          <h1>{{ i18n.t('roles.title') }}</h1>
-          <p>{{ i18n.t('roles.subtitle') }}</p>
-        </div>
+    <section class="settings-section" aria-labelledby="settings-section-title">
+      <app-settings-section-header
+        [heading]="i18n.t('settings.section.roles.title')"
+        [description]="i18n.t('settings.section.roles.description')"
+      >
         @if (permissions.allows('roles.write')) {
-          <button mat-flat-button type="button" (click)="startCreate()">
-            {{ i18n.t('roles.add') }}
+          <button mat-stroked-button type="button" (click)="startCreate()">
+            {{ i18n.t('settings.section.roles.add') }}
           </button>
         }
-      </header>
+      </app-settings-section-header>
 
       @if (store.error()) {
         <app-error-panel [error]="store.error()" (retry)="store.load()" />
       }
 
       @if (!permissions.allows('roles.write')) {
-        <div class="permission-note" role="note">{{ i18n.t('roles.permissionDenied') }}</div>
+        <p class="note" role="note">{{ i18n.t('roles.permissionDenied') }}</p>
       }
 
-      @if (editorOpen() && permissions.allows('roles.write')) {
-        <section class="panel role-editor">
-          <form (submit)="save($event)" novalidate>
-            <div class="editor-heading">
-              <h2>{{ i18n.t(editing() ? 'roles.edit' : 'roles.create') }}</h2>
-              <button mat-button type="button" (click)="closeEditor()">
-                {{ i18n.t('roles.cancelEdit') }}
-              </button>
-            </div>
-            <div class="editor-fields">
-              <mat-form-field appearance="outline">
-                <mat-label>{{ i18n.t('roles.name') }}</mat-label>
-                <input matInput [formField]="roleForm.name" />
-              </mat-form-field>
-              <label class="native-field">
-                <span>{{ i18n.t('roles.base') }}</span>
-                <mat-select
-                  panelClass="crm-select-panel"
-                  class="crm-select"
-                  [aria-label]="i18n.t('roles.base')"
-                  [value]="model().baseRole"
-                  (selectionChange)="setBaseRole($event.value)"
-                >
-                  @for (role of baseRoles; track role) {
-                    <mat-option [value]="role">{{ i18n.t(systemRoleKey(role)) }}</mat-option>
-                  }
-                </mat-select>
-                <small>{{ i18n.t('roles.baseHint') }}</small>
-              </label>
-            </div>
-            <fieldset class="permission-grid">
+      <div class="matrix-scroll">
+        <div
+          class="c-table matrix"
+          role="table"
+          [attr.aria-label]="i18n.t('settings.section.roles.title')"
+          [attr.aria-busy]="store.loading()"
+          [style.--table-columns]="matrixColumns()"
+        >
+          <div class="c-table-head" role="row">
+            <span role="columnheader">{{ i18n.t('settings.section.roles.permission') }}</span>
+            @for (role of orderedRoles(); track role.id) {
+              <span role="columnheader" class="role-head">
+                <span class="role-name">{{ roleLabel(role) }}</span>
+                @if (!role.system && permissions.allows('roles.write')) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="row-menu"
+                    [matMenuTriggerFor]="roleMenu"
+                    [attr.aria-label]="i18n.t('settings.table.actionsFor', { name: role.name })"
+                  >
+                    <app-icon name="ellipsis" />
+                  </button>
+                  <mat-menu #roleMenu="matMenu" xPosition="before">
+                    <button mat-menu-item type="button" (click)="startEdit(role)">
+                      {{ i18n.t('roles.edit') }}
+                    </button>
+                    <button mat-menu-item type="button" (click)="store.remove(role)">
+                      {{ i18n.t('roles.delete') }}
+                    </button>
+                  </mat-menu>
+                }
+              </span>
+            }
+          </div>
+          @if (store.loading()) {
+            @for (row of [1, 2, 3]; track row) {
+              <div class="c-table-row" role="row" aria-hidden="true">
+                <span class="skeleton line"></span>
+              </div>
+            }
+          } @else if (orderedRoles().length) {
+            @for (permission of matrixPermissions; track permission) {
+              <div class="c-table-row" role="row">
+                <span role="rowheader">{{ i18n.t(permissionKey(permission)) }}</span>
+                @for (role of orderedRoles(); track role.id) {
+                  @let allowed = role.permissions.includes(permission);
+                  <span role="cell" class="mark-cell">
+                    <span
+                      class="mark"
+                      [class.on]="allowed"
+                      role="img"
+                      [attr.aria-label]="
+                        i18n.t(
+                          allowed
+                            ? 'settings.section.roles.allowed'
+                            : 'settings.section.roles.denied'
+                        )
+                      "
+                    >
+                      @if (allowed) {
+                        <app-icon name="check" />
+                      }
+                    </span>
+                  </span>
+                }
+              </div>
+            }
+          } @else {
+            <div class="empty-state">{{ i18n.t('roles.empty') }}</div>
+          }
+        </div>
+      </div>
+    </section>
+
+    @if (editorOpen() && permissions.allows('roles.write')) {
+      <app-settings-drawer
+        [heading]="i18n.t(editing() ? 'roles.edit' : 'roles.create')"
+        titleId="role-editor-title"
+        (closed)="closeEditor()"
+      >
+        <form class="entity-create-form" (submit)="save($event)" novalidate>
+          <div class="entity-create-body">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ i18n.t('roles.name') }}</mat-label>
+              <input matInput [formField]="roleForm.name" />
+            </mat-form-field>
+            <label class="native-field">
+              <span>{{ i18n.t('roles.base') }}</span>
+              <mat-select
+                panelClass="crm-select-panel"
+                class="crm-select"
+                [aria-label]="i18n.t('roles.base')"
+                [value]="model().baseRole"
+                (selectionChange)="setBaseRole($event.value)"
+              >
+                @for (role of baseRoles; track role) {
+                  <mat-option [value]="role">{{ i18n.t(systemRoleKey(role)) }}</mat-option>
+                }
+              </mat-select>
+              <small>{{ i18n.t('roles.baseHint') }}</small>
+            </label>
+            <fieldset class="permission-list">
               <legend>{{ i18n.t('roles.permissions') }}</legend>
               @for (permission of editablePermissions; track permission) {
                 <label [class.disabled]="!availableForBase(permission)">
@@ -125,184 +206,121 @@ const editablePermissions: readonly Permission[] = [
                 </label>
               }
             </fieldset>
-            <div class="form-actions">
-              <button
-                mat-flat-button
-                type="submit"
-                [disabled]="store.saving() || roleForm().invalid()"
-              >
-                {{ i18n.t(editing() ? 'roles.save' : 'roles.add') }}
-              </button>
-            </div>
-          </form>
-        </section>
-      }
-
-      <section class="panel role-list" [attr.aria-busy]="store.loading()">
-        @if (store.loading()) {
-          <div class="list-skeleton">
-            <div class="skeleton"></div>
-            <div class="skeleton"></div>
           </div>
-        } @else {
-          @for (role of store.roles(); track role.id) {
-            <article class="role-card">
-              <div class="role-heading">
-                <div>
-                  <h2>{{ role.system ? i18n.t(systemRoleKey(role.baseRole)) : role.name }}</h2>
-                  <span class="status-pill">{{
-                    i18n.t(role.system ? 'roles.system' : 'roles.custom')
-                  }}</span>
-                </div>
-                @if (!role.system && permissions.allows('roles.write')) {
-                  <div class="card-actions">
-                    <button mat-stroked-button type="button" (click)="startEdit(role)">
-                      {{ i18n.t('roles.edit') }}
-                    </button>
-                    <button mat-button type="button" (click)="store.remove(role)">
-                      {{ i18n.t('roles.delete') }}
-                    </button>
-                  </div>
-                }
-              </div>
-              <p>{{ i18n.t('roles.base') }}: {{ i18n.t(systemRoleKey(role.baseRole)) }}</p>
-              <div class="permission-chips">
-                @for (permission of role.permissions; track permission) {
-                  <span>{{ i18n.t(permissionKey(permission)) }}</span>
-                }
-              </div>
-            </article>
-          } @empty {
-            <div class="empty-state">{{ i18n.t('roles.empty') }}</div>
-          }
-        }
-      </section>
-    </div>
+          <div class="entity-create-actions">
+            <button mat-button type="button" (click)="closeEditor()">
+              {{ i18n.t('roles.cancelEdit') }}
+            </button>
+            <button
+              mat-flat-button
+              type="submit"
+              [disabled]="store.saving() || roleForm().invalid()"
+              [attr.aria-busy]="store.saving()"
+            >
+              {{ i18n.t(editing() ? 'roles.save' : 'roles.add') }}
+            </button>
+          </div>
+        </form>
+      </app-settings-drawer>
+    }
   `,
   styles: `
-    .settings-feature {
-      max-width: 74rem;
+    :host {
+      display: block;
     }
-    .permission-note {
-      padding: 0.8rem 1rem;
-      border: 1px solid var(--border);
-      border-radius: var(--control-radius);
-      color: var(--text-muted);
-      background: var(--surface-subtle);
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
     }
-    .role-editor {
-      padding: 1rem;
+    .note {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: 0.875rem;
     }
-    .editor-heading,
-    .role-heading {
+    .matrix-scroll {
+      overflow-x: auto;
+    }
+    .matrix {
+      min-width: max-content;
+    }
+    .role-head {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-1);
+      min-width: 0;
+      text-align: center;
+    }
+    .role-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row-menu {
+      width: var(--size-control-md);
+      height: var(--size-control-md);
+      margin-block: calc(var(--space-2) * -1);
+    }
+    .mark-cell {
+      display: flex;
+      justify-content: center;
+    }
+    .mark {
+      display: inline-grid;
+      width: 1.25rem;
+      height: 1.25rem;
+      place-items: center;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-xs);
+      background: var(--color-bg-surface);
+    }
+    .mark.on {
+      border-color: var(--color-text-primary);
+      color: var(--color-text-on-primary);
+      background: var(--color-action-primary);
+    }
+    .mark app-icon {
+      width: var(--size-icon-sm);
+      height: var(--size-icon-sm);
+    }
+    .skeleton.line {
+      height: 1.25rem;
+      grid-column: 1 / -1;
+    }
+    .permission-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      margin: var(--space-2) 0 0;
+      padding: 0;
+      border: 0;
+    }
+    .permission-list legend {
+      margin-block-end: var(--space-2);
+      padding: 0;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    .permission-list label {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
+      gap: var(--space-2);
+      min-height: var(--size-control-sm);
+      font-size: 0.875rem;
     }
-    .editor-heading h2,
-    .role-card h2 {
+    .permission-list input {
+      width: 1rem;
+      height: 1rem;
       margin: 0;
-      font-size: 1rem;
+      accent-color: var(--color-action-primary);
     }
-    .editor-fields {
-      display: grid;
-      grid-template-columns: minmax(14rem, 1fr) minmax(14rem, 1fr);
-      gap: 0.75rem;
-      margin-top: 1rem;
+    .permission-list label.disabled {
+      color: var(--color-text-disabled);
     }
     .native-field small {
-      color: var(--text-muted);
-    }
-    .permission-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.35rem;
-      margin: 0.5rem 0 0;
-      padding: 0.8rem;
-      border: 1px solid var(--border);
-      border-radius: var(--control-radius);
-    }
-    .permission-grid legend {
-      padding: 0 0.35rem;
-      color: var(--text-muted);
+      color: var(--color-text-secondary);
       font-size: 0.75rem;
-    }
-    .permission-grid label {
-      display: flex;
-      align-items: center;
-      gap: 0.55rem;
-      min-height: 2.25rem;
-      color: var(--text);
-      font-size: 0.82rem;
-    }
-    .permission-grid label.disabled {
-      color: var(--text-muted);
-      opacity: 0.65;
-    }
-    .role-list {
-      overflow: hidden;
-    }
-    .role-card {
-      display: grid;
-      grid-template-columns: minmax(15rem, 0.8fr) minmax(18rem, 1.2fr);
-      align-items: start;
-      gap: 0.85rem 1.5rem;
-      padding: 1rem 1.1rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .role-card:last-child {
-      border-bottom: 0;
-    }
-    .role-heading > div:first-child {
-      display: flex;
-      align-items: center;
-      gap: 0.55rem;
-    }
-    .role-card p {
-      grid-column: 1;
-      margin: 0;
-      color: var(--text-muted);
-      font-size: 0.78rem;
-    }
-    .permission-chips {
-      grid-column: 2;
-      grid-row: 1 / span 2;
-      align-self: center;
-    }
-    .card-actions,
-    .permission-chips {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-    .permission-chips span {
-      padding: 0.28rem 0.45rem;
-      border-radius: 999px;
-      color: var(--text-muted);
-      background: var(--surface-subtle);
-      font-size: 0.68rem;
-    }
-    .list-skeleton {
-      display: grid;
-      gap: 0.75rem;
-      padding: 1rem;
-    }
-    @media (max-width: 760px) {
-      .editor-fields,
-      .permission-grid,
-      .role-card {
-        grid-template-columns: 1fr;
-      }
-      .role-heading {
-        align-items: stretch;
-        flex-direction: column;
-      }
-      .permission-chips {
-        grid-column: auto;
-        grid-row: auto;
-      }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -312,6 +330,19 @@ export class RolesPage implements OnInit {
   readonly i18n = inject(I18nService);
   readonly permissions = inject(Permissions);
   readonly editablePermissions = editablePermissions;
+  readonly matrixPermissions: readonly Permission[] = [...editablePermissions, 'roles.write'];
+  readonly orderedRoles = computed(() =>
+    [...this.store.roles()].sort(
+      (left, right) =>
+        Number(left.system ? 0 : 1) - Number(right.system ? 0 : 1) ||
+        roleOrder.indexOf(left.baseRole) - roleOrder.indexOf(right.baseRole) ||
+        left.name.localeCompare(right.name),
+    ),
+  );
+  readonly matrixColumns = computed(
+    () =>
+      `minmax(12rem, 1fr) repeat(${Math.max(this.orderedRoles().length, 1)}, minmax(6.5rem, 8.5rem))`,
+  );
   readonly baseRoles: readonly AssignableWorkspaceRole[] = ['admin', 'manager', 'sales', 'viewer'];
   readonly editorOpen = signal(false);
   readonly editing = signal<WorkspaceRoleDefinition | null>(null);
@@ -388,6 +419,10 @@ export class RolesPage implements OnInit {
     if (current) await this.store.update(current, input);
     else await this.store.create(input);
     this.closeEditor();
+  }
+
+  roleLabel(role: WorkspaceRoleDefinition): string {
+    return role.system ? this.i18n.t(this.systemRoleKey(role.baseRole)) : role.name;
   }
 
   systemRoleKey(role: WorkspaceRole): `members.role.${WorkspaceRole}` {
