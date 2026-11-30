@@ -61,21 +61,23 @@ type demoDealSpec struct {
 	amountMinor int64
 	// closeInDays is relative to the seeding day; negative values are overdue.
 	closeInDays int
+	// wonDaysAgo marks a won deal and when it was won; zero means not won.
+	wonDaysAgo int
 }
 
 var demoDeals = [...]demoDealSpec{
-	{"Warehouse racking, phase 2", 1_240_000, 12},
-	{"Expand to three sales teams", 760_000, 18},
-	{"1C and telephony integration", 1_350_000, 56},
-	{"Team training for 40 people", 190_000, 10},
-	{"Move from another CRM, 250 seats", 2_400_000, 19},
-	{"Project module rollout", 2_100_000, -3},
-	{"Annual subscription, Team plan", 96_000, 30},
-	{"Upgrade to the Business plan", 340_000, 22},
-	{"Service contract for 2027", 620_000, 23},
-	{"Licenses for 120 workplaces", 1_080_000, 45},
-	{"CRM pilot for the branch network", 480_000, 20},
-	{"Analytics add-on", 260_000, -6},
+	{"Warehouse racking, phase 2", 1_240_000, 12, 0},
+	{"Expand to three sales teams", 760_000, 18, 0},
+	{"1C and telephony integration", 1_350_000, 56, 0},
+	{"Team training for 40 people", 1_900_000, 10, 34},
+	{"Move from another CRM, 250 seats", 2_400_000, 19, 0},
+	{"Project module rollout", 2_100_000, -3, 0},
+	{"Annual subscription, Team plan", 960_000, 30, 64},
+	{"Upgrade to the Business plan", 340_000, 22, 0},
+	{"Service contract for 2027", 620_000, 23, 0},
+	{"Licenses for 120 workplaces", 1_080_000, 45, 6},
+	{"CRM pilot for the branch network", 480_000, 20, 0},
+	{"Analytics add-on", 260_000, -6, 0},
 }
 
 var demoActivityTitles = map[string][]string{

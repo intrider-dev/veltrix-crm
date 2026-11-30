@@ -176,10 +176,10 @@ func (g generator) contactRow(index int64) []any {
 
 func (g generator) dealStatusAndStage(index int64) (string, ids.UUID, any) {
 	if g.isDemo() {
-		switch index {
-		case 9:
+		switch {
+		case demoDealAt(index).wonDaysAgo > 0:
 			return "won", g.stageIDs[4], nil
-		case 11:
+		case index == 11:
 			return "lost", g.stageIDs[5], "Budget moved to next year"
 		default:
 			return "open", g.stageIDs[index%4], nil
@@ -197,13 +197,22 @@ func (g generator) dealStatusAndStage(index int64) (string, ids.UUID, any) {
 func (g generator) dealRow(index int64) []any {
 	status, stageID, lostReason := g.dealStatusAndStage(index)
 	createdAt := g.timestamp("deal", index)
+	updatedAt := createdAt
 	name, amountMinor, closeDate := g.dealDetails(index)
 	forecastCategory := "pipeline"
 	var wonAt any
 	var lostAt any
 	if status == "won" {
 		forecastCategory = "closed"
-		wonAt = createdAt.Add(14 * 24 * time.Hour)
+		won := createdAt.Add(14 * 24 * time.Hour)
+		if g.isDemo() {
+			// Spread demo wins over recent months so reports have history.
+			won = g.today.AddDate(0, 0, -demoDealAt(index).wonDaysAgo).Add(14 * time.Hour)
+			createdAt = won.AddDate(0, 0, -30)
+			updatedAt = won
+			closeDate = g.today.AddDate(0, 0, -demoDealAt(index).wonDaysAgo)
+		}
+		wonAt = won
 	} else if status == "lost" {
 		forecastCategory = "closed"
 		lostAt = createdAt.Add(14 * 24 * time.Hour)
@@ -228,7 +237,7 @@ func (g generator) dealRow(index int64) []any {
 		lostAt,
 		`{"synthetic":true}`,
 		createdAt,
-		createdAt,
+		updatedAt,
 	}
 }
 
