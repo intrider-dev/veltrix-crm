@@ -1,29 +1,45 @@
 import type { OnDestroy, OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormField, form, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 
 import type { WebhookDelivery, WebhookSubscription } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { isSafeWebhookUrl, uniqueTokens } from '../../shared/forms/feature-validation';
+import { IconComponent, type IconName } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { SettingsDrawerComponent } from '../settings/settings-drawer.component';
+import { SettingsSectionHeaderComponent } from '../settings/settings-section-header.component';
 import { WebhooksStore } from './webhooks.store';
 
 type CopyState = 'idle' | 'copied' | 'failed';
+
+const deliveryIcons: Record<WebhookDelivery['status'], IconName> = {
+  pending: 'clock',
+  delivering: 'send',
+  delivered: 'check',
+  retrying: 'retry',
+  dead: 'alert',
+};
 
 @Component({
   selector: 'app-webhooks-page',
   imports: [
     ErrorPanelComponent,
     FormField,
+    IconComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
+    SettingsDrawerComponent,
+    SettingsSectionHeaderComponent,
   ],
   providers: [WebhooksStore],
   templateUrl: './webhooks.page.html',
@@ -36,6 +52,11 @@ export class WebhooksPage implements OnInit, OnDestroy {
   readonly permissions = inject(Permissions);
   readonly validationError = signal(false);
   readonly rotationConfirmation = signal<string | null>(null);
+  readonly rotationTarget = computed(
+    () =>
+      this.store.subscriptions().find((item) => item.id === this.rotationConfirmation()) ?? null,
+  );
+  readonly createOpen = signal(false);
   readonly copyState = signal<CopyState>('idle');
   readonly safeDeliverySummary = safeDeliverySummary;
   readonly safeWebhookUrl = safeWebhookUrl;
@@ -66,6 +87,7 @@ export class WebhooksPage implements OnInit, OnDestroy {
     if (await this.store.create(value.url.trim(), events)) {
       this.model.set({ url: '', eventTypes: 'contact.created, deal.stage_changed' });
       this.copyState.set('idle');
+      this.createOpen.set(false);
     }
   }
 
@@ -111,6 +133,10 @@ export class WebhooksPage implements OnInit, OnDestroy {
     | 'integrations.webhooks.deliveries.status.retrying'
     | 'integrations.webhooks.deliveries.status.dead' {
     return `integrations.webhooks.deliveries.status.${status}`;
+  }
+
+  statusIcon(status: WebhookDelivery['status']): IconName {
+    return deliveryIcons[status];
   }
 
   deliveryTime(delivery: WebhookDelivery): { readonly label: string; readonly value: string } {

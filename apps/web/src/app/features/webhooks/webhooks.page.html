@@ -1,10 +1,14 @@
-<div class="page settings-feature">
-  <header class="page-header">
-    <div>
-      <h1>{{ i18n.t('integrations.webhooks.title') }}</h1>
-      <p>{{ i18n.t('integrations.webhooks.subtitle') }}</p>
-    </div>
-  </header>
+<section class="settings-section" aria-labelledby="settings-section-title">
+  <app-settings-section-header
+    [heading]="i18n.t('settings.section.webhooks.title')"
+    [description]="i18n.t('settings.section.webhooks.description')"
+  >
+    @if (permissions.allows('settings.write')) {
+      <button mat-stroked-button type="button" (click)="createOpen.set(true)">
+        {{ i18n.t('settings.section.webhooks.add') }}
+      </button>
+    }
+  </app-settings-section-header>
 
   @if (!permissions.allows('settings.write')) {
     <div class="error-panel" role="alert">{{ i18n.t('integrations.permission') }}</div>
@@ -12,33 +16,10 @@
     @if (store.error()) {
       <app-error-panel [error]="store.error()" (retry)="store.load()" />
     }
-    @if (validationError()) {
-      <div class="error-panel" role="alert">
-        {{ i18n.t('integrations.webhooks.invalidUrl') }}
-      </div>
-    }
-
-    <section class="panel editor" [attr.aria-labelledby]="'webhook-create-title'">
-      <h2 id="webhook-create-title">{{ i18n.t('integrations.webhooks.createTitle') }}</h2>
-      <form (submit)="create($event)" novalidate>
-        <mat-form-field appearance="outline">
-          <mat-label>{{ i18n.t('integrations.webhooks.url') }}</mat-label>
-          <input matInput inputmode="url" autocomplete="url" [formField]="webhookForm.url" />
-        </mat-form-field>
-        <mat-form-field appearance="outline">
-          <mat-label>{{ i18n.t('integrations.webhooks.events') }}</mat-label>
-          <input matInput autocomplete="off" [formField]="webhookForm.eventTypes" />
-          <mat-hint>{{ i18n.t('integrations.webhooks.eventsHint') }}</mat-hint>
-        </mat-form-field>
-        <button mat-flat-button type="submit" [disabled]="store.saving()">
-          {{ i18n.t(store.saving() ? 'integrations.webhooks.saving' : 'common.action.create') }}
-        </button>
-      </form>
-    </section>
 
     @if (store.revealedSecret(); as secret) {
-      <section class="secret-panel" role="status" aria-live="polite">
-        <div>
+      <div class="secret-panel" role="status" aria-live="polite">
+        <div class="secret-text">
           <strong>{{
             i18n.t(
               secret.reason === 'created'
@@ -71,30 +52,61 @@
             {{ i18n.t('integrations.webhooks.copyFailed') }}
           </p>
         }
-      </section>
+      </div>
     }
 
-    <section class="panel webhook-list" [attr.aria-busy]="store.loading()">
-      <div class="section-heading">
-        <div>
-          <h2>{{ i18n.t('integrations.webhooks.subscriptionsTitle') }}</h2>
-          <p>{{ i18n.t('integrations.webhooks.subscriptionsHint') }}</p>
-        </div>
+    @if (rotationTarget(); as webhook) {
+      <div class="confirm-banner" role="group" aria-labelledby="rotation-confirm-text">
+        <span id="rotation-confirm-text"
+          >{{ i18n.t('integrations.webhooks.rotateConfirm') }}
+          <strong>{{ safeWebhookUrl(webhook.url) }}</strong></span
+        >
+        <span class="confirm-actions">
+          <button mat-button type="button" (click)="cancelRotation()">
+            {{ i18n.t('common.action.cancel') }}
+          </button>
+          <button
+            mat-flat-button
+            type="button"
+            [disabled]="store.isMutatingSubscription(webhook.id)"
+            (click)="confirmRotation(webhook)"
+          >
+            {{ i18n.t('integrations.webhooks.rotate') }}
+          </button>
+        </span>
+      </div>
+    }
+
+    <div
+      class="c-table webhook-table"
+      role="table"
+      [attr.aria-label]="i18n.t('integrations.webhooks.subscriptionsTitle')"
+      [attr.aria-busy]="store.loading()"
+    >
+      <div class="c-table-head" role="row">
+        <span role="columnheader">{{ i18n.t('settings.section.webhooks.address') }}</span>
+        <span role="columnheader">{{ i18n.t('settings.section.webhooks.events') }}</span>
+        <span role="columnheader">{{ i18n.t('settings.section.webhooks.status') }}</span>
+        <span role="columnheader"
+          ><span class="visually-hidden">{{ i18n.t('settings.table.actions') }}</span></span
+        >
       </div>
       @if (store.loading()) {
-        <div class="list-skeleton" aria-hidden="true">
-          <div class="skeleton"></div>
-          <div class="skeleton"></div>
-        </div>
+        @for (row of [1, 2]; track row) {
+          <div class="c-table-row" role="row" aria-hidden="true">
+            <span class="skeleton line"></span>
+          </div>
+        }
         <span class="visually-hidden" role="status">{{ i18n.t('common.app.loading') }}</span>
       } @else {
         @for (webhook of store.subscriptions(); track webhook.id) {
-          <article>
-            <div class="subscription-details">
-              <h3>{{ safeWebhookUrl(webhook.url) }}</h3>
-              <p>{{ webhook.eventTypes.join(', ') }}</p>
-              <small>
-                {{
+          <div class="c-table-row" role="row">
+            <span class="c-cell-stack" role="cell">
+              <span [attr.title]="safeWebhookUrl(webhook.url)">{{
+                safeWebhookUrl(webhook.url)
+              }}</span>
+              <span
+                >{{
                   i18n.t('integrations.webhooks.secretVersion', {
                     version: webhook.secretVersion,
                   })
@@ -105,49 +117,69 @@
                     attempts: webhook.maxAttempts,
                     seconds: webhook.timeoutSeconds,
                   })
-                }}
-              </small>
-            </div>
-            <button
-              mat-stroked-button
-              type="button"
-              [disabled]="store.isMutatingSubscription(webhook.id)"
-              [attr.aria-pressed]="webhook.enabled"
-              (click)="store.toggle(webhook)"
-            >
-              {{ i18n.t(webhook.enabled ? 'common.status.active' : 'common.status.inactive') }}
-            </button>
-            @if (rotationConfirmation() === webhook.id) {
-              <div class="rotation-confirmation" role="group">
-                <span>{{ i18n.t('integrations.webhooks.rotateConfirm') }}</span>
-                <button
-                  mat-flat-button
-                  type="button"
-                  [disabled]="store.isMutatingSubscription(webhook.id)"
-                  (click)="confirmRotation(webhook)"
+                }}</span
+              >
+            </span>
+            <span role="cell" class="ellipsis" [attr.title]="webhook.eventTypes.join(', ')">{{
+              webhook.eventTypes.join(', ')
+            }}</span>
+            <span role="cell">
+              @if (webhook.enabled) {
+                <span class="c-badge c-badge-positive"
+                  ><app-icon name="check" />{{ i18n.t('common.status.active') }}</span
                 >
+              } @else {
+                <span class="c-badge"
+                  ><app-icon name="pause" />{{ i18n.t('common.status.inactive') }}</span
+                >
+              }
+            </span>
+            <span role="cell" class="c-cell-end">
+              <button
+                mat-icon-button
+                type="button"
+                class="row-menu"
+                [disabled]="store.isMutatingSubscription(webhook.id)"
+                [matMenuTriggerFor]="webhookMenu"
+                [attr.aria-label]="
+                  i18n.t('settings.table.actionsFor', { name: safeWebhookUrl(webhook.url) })
+                "
+              >
+                <app-icon name="ellipsis" />
+              </button>
+              <mat-menu #webhookMenu="matMenu" xPosition="before">
+                <button mat-menu-item type="button" (click)="store.toggle(webhook)">
+                  {{
+                    i18n.t(
+                      webhook.enabled
+                        ? 'settings.section.webhooks.disable'
+                        : 'settings.section.webhooks.enable'
+                    )
+                  }}
+                </button>
+                <button mat-menu-item type="button" (click)="requestRotation(webhook.id)">
                   {{ i18n.t('integrations.webhooks.rotate') }}
                 </button>
-                <button mat-button type="button" (click)="cancelRotation()">
-                  {{ i18n.t('common.action.cancel') }}
+                <button mat-menu-item type="button" (click)="selectSubscription(webhook.id)">
+                  {{ i18n.t('integrations.webhooks.deliveries.title') }}
                 </button>
-              </div>
-            } @else {
-              <button mat-button type="button" (click)="requestRotation(webhook.id)">
-                {{ i18n.t('integrations.webhooks.rotate') }}
-              </button>
-            }
-          </article>
+              </mat-menu>
+            </span>
+          </div>
         } @empty {
           <div class="empty-state">{{ i18n.t('integrations.webhooks.empty') }}</div>
         }
       }
-    </section>
+    </div>
 
-    <section class="panel delivery-log" [attr.aria-busy]="store.deliveriesLoading()">
-      <div class="section-heading delivery-toolbar">
-        <div>
-          <h2>{{ i18n.t('integrations.webhooks.deliveries.title') }}</h2>
+    <section
+      class="delivery-log"
+      aria-labelledby="delivery-log-title"
+      [attr.aria-busy]="store.deliveriesLoading()"
+    >
+      <div class="delivery-toolbar">
+        <div class="delivery-heading">
+          <h3 id="delivery-log-title">{{ i18n.t('integrations.webhooks.deliveries.title') }}</h3>
           <p>{{ i18n.t('integrations.webhooks.deliveries.subtitle') }}</p>
         </div>
         <label class="native-field">
@@ -168,14 +200,11 @@
       </div>
 
       @if (store.deliveryError()) {
-        <div class="delivery-error">
-          <app-error-panel [error]="store.deliveryError()" (retry)="store.load()" />
-        </div>
+        <app-error-panel [error]="store.deliveryError()" (retry)="store.load()" />
       }
 
       @if (store.deliveriesLoading()) {
         <div class="list-skeleton" aria-hidden="true">
-          <div class="skeleton"></div>
           <div class="skeleton"></div>
           <div class="skeleton"></div>
         </div>
@@ -218,14 +247,17 @@
                   </td>
                   <td>
                     <span
-                      class="status-pill"
-                      [class.status-dead]="delivery.status === 'dead'"
-                      [class.status-delivered]="delivery.status === 'delivered'"
+                      class="c-badge"
+                      [class.c-badge-critical]="delivery.status === 'dead'"
+                      [class.c-badge-positive]="delivery.status === 'delivered'"
+                      [class.c-badge-attention]="delivery.status === 'retrying'"
                     >
-                      {{ i18n.t(statusKey(delivery.status)) }}
+                      <app-icon [name]="statusIcon(delivery.status)" />{{
+                        i18n.t(statusKey(delivery.status))
+                      }}
                     </span>
                   </td>
-                  <td>{{ delivery.attempts }}</td>
+                  <td class="tabular">{{ delivery.attempts }}</td>
                   <td class="response-cell">
                     @if (delivery.responseStatus) {
                       <strong
@@ -299,4 +331,44 @@
       }
     </section>
   }
-</div>
+</section>
+
+@if (createOpen() && permissions.allows('settings.write')) {
+  <app-settings-drawer
+    [heading]="i18n.t('integrations.webhooks.createTitle')"
+    titleId="webhook-create-title"
+    (closed)="createOpen.set(false)"
+  >
+    <form class="entity-create-form" (submit)="create($event)" novalidate>
+      <div class="entity-create-body">
+        @if (validationError()) {
+          <div class="error-panel" role="alert">
+            {{ i18n.t('integrations.webhooks.invalidUrl') }}
+          </div>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('integrations.webhooks.url') }}</mat-label>
+          <input matInput inputmode="url" autocomplete="url" [formField]="webhookForm.url" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('integrations.webhooks.events') }}</mat-label>
+          <input matInput autocomplete="off" [formField]="webhookForm.eventTypes" />
+          <mat-hint>{{ i18n.t('integrations.webhooks.eventsHint') }}</mat-hint>
+        </mat-form-field>
+      </div>
+      <div class="entity-create-actions">
+        <button mat-button type="button" (click)="createOpen.set(false)">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="store.saving()"
+          [attr.aria-busy]="store.saving()"
+        >
+          {{ i18n.t(store.saving() ? 'integrations.webhooks.saving' : 'common.action.create') }}
+        </button>
+      </div>
+    </form>
+  </app-settings-drawer>
+}
