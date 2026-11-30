@@ -133,7 +133,7 @@ export async function openGlobalSearch(
     .getByRole("button", { name: "Global search", exact: true })
     .click();
   const palette = page.getByRole("dialog", { name: "Command palette" });
-  await palette.getByRole("searchbox", { name: "Global search" }).fill(query);
+  await palette.getByRole("combobox", { name: "Global search" }).fill(query);
   return palette;
 }
 
@@ -150,7 +150,7 @@ export async function currentWorkspace(
   page: Page,
 ): Promise<{ readonly id: string; readonly name: string }> {
   const name = (
-    await page.locator("mat-select.workspace-select").innerText()
+    await page.locator(".workspace-trigger .workspace-name").innerText()
   ).trim();
   const session = await currentSession(page);
   const workspace = session.workspaces.find((item) => item.name === name);
@@ -166,17 +166,22 @@ export async function selectWorkspaceByName(
   page: Page,
   workspaceName: string,
 ): Promise<void> {
-  const selector = page.locator("mat-select.workspace-select");
-  await expect(selector).toBeVisible();
-  if ((await selector.innerText()).trim() !== workspaceName) {
-    await selector.click();
+  const current = page.locator(".workspace-trigger .workspace-name");
+  await expect(current).toBeVisible();
+  if ((await current.innerText()).trim() !== workspaceName) {
+    await page.locator(".workspace-trigger").click();
     await page
-      .getByRole("option", { name: workspaceName, exact: true })
+      .locator(".workspace-menu .rich-option")
+      .filter({
+        has: page.locator(".option-text > :first-child", {
+          hasText: new RegExp(`^${escapeRegExp(workspaceName)}$`),
+        }),
+      })
       .click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await waitForAppReady(page);
   }
-  await expect(selector).toContainText(workspaceName);
+  await expect(current).toHaveText(workspaceName);
 }
 
 /**
@@ -277,4 +282,8 @@ async function activateButtonWithKeyboard(button: Locator): Promise<void> {
   await button.focus();
   await expect(button).toBeFocused();
   await button.press("Enter");
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

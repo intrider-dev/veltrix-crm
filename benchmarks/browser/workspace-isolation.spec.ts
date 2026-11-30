@@ -44,7 +44,7 @@ test("workspace creation and switching preserve tenant isolation", async ({
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator("mat-select.workspace-select")).toContainText(
+  await expect(page.locator(".workspace-trigger .workspace-name")).toContainText(
     workspaceName,
   );
 
