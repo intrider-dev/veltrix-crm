@@ -44,9 +44,9 @@ jobs:
           docker compose --profile benchmark run --rm --no-deps \
             -e BASE_URL=http://app:8080 \
             -e K6_PROFILE=baseline \
-            -e K6_VUS=5 \
-            -e K6_WARMUP=10s \
-            -e K6_DURATION=30s \
+            -e CRM_BENCHMARK_VUS=5 \
+            -e CRM_BENCHMARK_WARMUP=10s \
+            -e CRM_BENCHMARK_DURATION=30s \
             -e K6_RESULT_PATH=/benchmarks/results/k6-smoke.summary.json \
             benchmark
 
