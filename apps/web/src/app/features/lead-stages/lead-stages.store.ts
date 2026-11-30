@@ -87,12 +87,20 @@ export class LeadStagesStore {
   }
 
   async move(stage: LeadStage, direction: -1 | 1): Promise<void> {
+    const index = this.stages().findIndex((candidate) => candidate.id === stage.id);
+    await this.moveTo(index, index + direction);
+  }
+
+  /** Moves a stage to a new position; the list updates at once and rolls back on error. */
+  async moveTo(from: number, to: number): Promise<void> {
     const workspaceId = this.workspace.id();
-    const current = [...this.stages()];
-    const index = current.findIndex((candidate) => candidate.id === stage.id);
-    const destination = index + direction;
-    if (!workspaceId || index < 0 || destination < 0 || destination >= current.length) return;
-    [current[index], current[destination]] = [current[destination], current[index]];
+    const previous = this.stages();
+    const count = previous.length;
+    if (!workspaceId || from === to || from < 0 || to < 0 || from >= count || to >= count) return;
+    const current = [...previous];
+    const [moved] = current.splice(from, 1);
+    current.splice(to, 0, moved);
+    this.stages.set(current);
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -101,6 +109,7 @@ export class LeadStagesStore {
       });
       this.stages.set(reordered);
     } catch (error) {
+      this.stages.set(previous);
       this.error.set(error);
     } finally {
       this.saving.set(false);
