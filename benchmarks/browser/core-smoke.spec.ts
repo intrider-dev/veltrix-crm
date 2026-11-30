@@ -43,8 +43,7 @@ test("global search opens a real seeded record", async ({ page }, testInfo) => {
   ).toBeVisible();
   // The name cell stacks the name over the email; search by the name line.
   const candidate = (await row.getByRole("gridcell").nth(1).innerText())
-    .split("
-")[0]!
+    .split("\n")[0]!
     .trim();
   expect(candidate, `seeded contact name in ${testInfo.project.name}`).not.toBe(
     "",
