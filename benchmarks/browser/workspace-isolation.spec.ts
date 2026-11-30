@@ -47,9 +47,9 @@ test("workspace creation and switching preserve tenant isolation", async ({
     .getByRole("button", { name: "Done, open Veltrix", exact: true })
     .click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator(".workspace-trigger .workspace-name")).toContainText(
-    workspaceName,
-  );
+  await expect(
+    page.locator(".workspace-trigger .workspace-name"),
+  ).toContainText(workspaceName);
 
   try {
     const isolatedWorkspace = await currentWorkspace(page);
@@ -63,7 +63,8 @@ test("workspace creation and switching preserve tenant isolation", async ({
     const palette = await openGlobalSearch(page, `${firstName} ${lastName}`);
     await expect(palette).toContainText("No matching records.");
     await expect(palette.locator(".palette-results a")).toHaveCount(0);
-    await palette.getByRole("button", { name: "Close", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect(palette).toHaveCount(0);
   } finally {
     await selectWorkspaceByName(page, originalWorkspace.name);
   }

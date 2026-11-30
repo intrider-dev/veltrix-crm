@@ -82,8 +82,9 @@ test("CSV preview, linked import, saved view, and filtered export use real data"
   await expect(importedRow).toHaveCount(1);
   await importedRow.click();
   await expect(page).toHaveURL(/\/contacts\/[0-9a-f-]+$/);
+  // The company appears in the facts row and in the details column.
   await expect(
-    page.getByRole("link", { name: companyName, exact: true }),
+    page.getByRole("link", { name: companyName, exact: true }).first(),
   ).toBeVisible();
 
   await page.goto("/contacts");

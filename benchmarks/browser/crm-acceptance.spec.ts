@@ -24,43 +24,37 @@ test("company, deal, and task lifecycle is usable end to end", async ({
     industry: "Synthetic testing",
   });
   await expect(
-    page.getByRole("heading", { level: 2, name: "Company profile" }),
+    page.getByRole("heading", { level: 2, name: "Details" }),
   ).toBeVisible();
-  const [pageBox, gridBox, editBox, timelineBox] = await Promise.all([
-    page.locator(".details-page").boundingBox(),
-    page.locator(".details-grid").boundingBox(),
-    page.locator(".edit-panel").boundingBox(),
-    page.locator(".timeline-panel").boundingBox(),
+  const [pageBox, mainBox, asideBox] = await Promise.all([
+    page.locator(".record-page").boundingBox(),
+    page.locator(".record-main").boundingBox(),
+    page.locator(".record-aside").boundingBox(),
   ]);
-  expect(pageBox, "company details page box").not.toBeNull();
-  expect(gridBox, "company details grid box").not.toBeNull();
-  expect(editBox, "company edit panel box").not.toBeNull();
-  expect(timelineBox, "company timeline panel box").not.toBeNull();
+  expect(pageBox, "company record page box").not.toBeNull();
+  expect(mainBox, "company feed column box").not.toBeNull();
+  expect(asideBox, "company details column box").not.toBeNull();
   expect(
-    gridBox!.width,
-    "company details grid stays within its page track",
-  ).toBeLessThanOrEqual(pageBox!.width + 0.5);
-  const panelsOverlap =
-    Math.min(editBox!.x + editBox!.width, timelineBox!.x + timelineBox!.width) >
-      Math.max(editBox!.x, timelineBox!.x) &&
-    Math.min(
-      editBox!.y + editBox!.height,
-      timelineBox!.y + timelineBox!.height,
-    ) > Math.max(editBox!.y, timelineBox!.y);
-  expect(panelsOverlap, "company edit and timeline panels do not overlap").toBe(
-    false,
+    mainBox!.x + mainBox!.width,
+    "company feed column stays within its page track",
+  ).toBeLessThanOrEqual(pageBox!.x + pageBox!.width + 0.5);
+  const columnsOverlap =
+    Math.min(mainBox!.x + mainBox!.width, asideBox!.x + asideBox!.width) >
+      Math.max(mainBox!.x, asideBox!.x) &&
+    Math.min(mainBox!.y + mainBox!.height, asideBox!.y + asideBox!.height) >
+      Math.max(mainBox!.y, asideBox!.y);
+  expect(
+    columnsOverlap,
+    "company feed and details columns do not overlap",
+  ).toBe(false);
+  const composer = page.locator("form.composer");
+  await composer
+    .getByLabel("Call summary, meeting or note…")
+    .fill(`Company note ${suffix}`);
+  await composer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".record-main")).toContainText(
+    `Company note ${suffix}`,
   );
-  await page.getByRole("button", { name: "Add activity", exact: true }).click();
-  const companyTimeline = page.locator(".timeline-panel");
-  await companyTimeline.getByLabel("Activity type").selectOption("note");
-  await companyTimeline.getByLabel("Title").fill(`Company note ${suffix}`);
-  await companyTimeline
-    .getByLabel("Details")
-    .fill("Synthetic acceptance note.");
-  await companyTimeline
-    .getByRole("button", { name: "Add", exact: true })
-    .click();
-  await expect(companyTimeline).toContainText(`Company note ${suffix}`);
 
   await page.goto("/deals");
   await waitForAppReady(page);

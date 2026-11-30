@@ -192,7 +192,11 @@ test("chat creation panel stays contained without overlapping controls", async (
     "aria-modal",
     testInfo.project.name === "mobile-390" ? "true" : "false",
   );
-  await dock.getByRole("button", { name: "New conversation" }).click();
+  // The header action, not the empty-state button with the same label.
+  const newConversation = dock
+    .locator(".dock-header")
+    .getByRole("button", { name: "New conversation" });
+  await newConversation.click();
 
   const panel = dock.locator(".new-conversation");
   await expect(panel).toBeVisible();
@@ -210,9 +214,7 @@ test("chat creation panel stays contained without overlapping controls", async (
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
-  await expect(
-    dock.getByRole("button", { name: "New conversation" }),
-  ).toBeFocused();
+  await expect(newConversation).toBeFocused();
   assertNoBrowserErrors();
 });
 
@@ -265,7 +267,10 @@ test("mobile creation drawers trap focus and close with Escape", async ({
 
   await page.goto("/deals");
   await waitForAppReady(page);
-  const dealTrigger = page.getByRole("button", { name: "Add deal" });
+  const dealTrigger = page.getByRole("button", {
+    name: "Add deal",
+    exact: true,
+  });
   await dealTrigger.click();
   const dealDialog = page.getByRole("dialog", { name: "New deal" });
   await expect(dealDialog.getByLabel("Name", { exact: true })).toBeFocused();
@@ -295,7 +300,7 @@ test("deal creation drawer explains missing pipeline and centers its close icon"
   await page.goto("/deals");
   await waitForAppReady(page);
 
-  const trigger = page.getByRole("button", { name: "Add deal" });
+  const trigger = page.getByRole("button", { name: "Add deal", exact: true });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "New deal" });
   await expect(dialog).toBeVisible();
@@ -305,6 +310,10 @@ test("deal creation drawer explains missing pipeline and centers its close icon"
   ).toHaveAttribute("href", "/settings/pipelines");
 
   const close = dialog.getByRole("button", { name: "Close" });
+  // The dialog scales in from 0.96; measure once the entry motion has settled.
+  await expect
+    .poll(async () => (await close.boundingBox())?.width ?? 0)
+    .toBeGreaterThanOrEqual(40);
   const buttonBox = await close.boundingBox();
   const iconBox = await close.locator("app-icon").boundingBox();
   expect(buttonBox).not.toBeNull();
