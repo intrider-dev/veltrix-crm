@@ -10,6 +10,9 @@ import (
 
 var syntheticEpoch = time.Date(2025, time.January, 1, 9, 0, 0, 0, time.UTC)
 
+// now is replaced in tests; only the demo profile reads it.
+var now = time.Now
+
 type generator struct {
 	profile     Profile
 	workspaceID ids.UUID
@@ -17,6 +20,7 @@ type generator struct {
 	pipelineID  ids.UUID
 	stageIDs    [6]ids.UUID
 	base        time.Time
+	today       time.Time
 }
 
 func newGenerator(profile Profile, ownerID ids.UUID) generator {
@@ -30,6 +34,10 @@ func newGenerator(profile Profile, ownerID ids.UUID) generator {
 	}
 	for index := range result.stageIDs {
 		result.stageIDs[index] = stableID(profile.Name, "stage", int64(index))
+	}
+	if result.isDemo() {
+		result.today = demoDay(now())
+		result.base = result.today.AddDate(0, 0, -30)
 	}
 	return result
 }
@@ -118,18 +126,15 @@ func (g generator) timestamp(kind string, index int64) time.Time {
 }
 
 func (g generator) companyRow(index int64) []any {
-	number := index + 1
-	name := fmt.Sprintf("Synthetic Company %06d", number)
-	domain := fmt.Sprintf("company-%06d.example.invalid", number)
+	name, domain, industry := g.companyName(index)
 	createdAt := g.timestamp("company", index)
-	industries := [...]string{"Software", "Manufacturing", "Services", "Retail", "Research"}
 	return []any{
 		g.workspaceID.PG(),
 		g.companyID(index).PG(),
 		name,
 		domain,
 		domain,
-		industries[index%int64(len(industries))],
+		industry,
 		"active",
 		g.ownerID.PG(),
 		`{"synthetic":true}`,
@@ -140,16 +145,11 @@ func (g generator) companyRow(index int64) []any {
 }
 
 func (g generator) contactRow(index int64) []any {
-	number := index + 1
-	firstName := "Synthetic"
-	lastName := fmt.Sprintf("Contact %06d", number)
+	firstName, lastName, jobTitle, email, phone := g.contactDetails(index)
 	displayName := firstName + " " + lastName
-	email := fmt.Sprintf("contact-%06d@example.invalid", number)
-	phone := fmt.Sprintf("+1555%07d", number)
 	createdAt := g.timestamp("contact", index)
 	lastContactedAt := createdAt.Add(48 * time.Hour)
 	nextActivityAt := createdAt.Add(7 * 24 * time.Hour)
-	jobTitles := [...]string{"Account lead", "Operations manager", "Founder", "Sales manager", "Research lead"}
 	return []any{
 		g.workspaceID.PG(),
 		g.contactID(index).PG(),
@@ -160,7 +160,7 @@ func (g generator) contactRow(index int64) []any {
 		email,
 		phone,
 		phone,
-		jobTitles[index%int64(len(jobTitles))],
+		jobTitle,
 		g.companyID(index % g.profile.Companies).PG(),
 		g.ownerID.PG(),
 		"synthetic_seed",
@@ -175,6 +175,16 @@ func (g generator) contactRow(index int64) []any {
 }
 
 func (g generator) dealStatusAndStage(index int64) (string, ids.UUID, any) {
+	if g.isDemo() {
+		switch index {
+		case 9:
+			return "won", g.stageIDs[4], nil
+		case 11:
+			return "lost", g.stageIDs[5], "Budget moved to next year"
+		default:
+			return "open", g.stageIDs[index%4], nil
+		}
+	}
 	if index%10 == 0 {
 		return "won", g.stageIDs[4], nil
 	}
@@ -185,10 +195,9 @@ func (g generator) dealStatusAndStage(index int64) (string, ids.UUID, any) {
 }
 
 func (g generator) dealRow(index int64) []any {
-	number := index + 1
 	status, stageID, lostReason := g.dealStatusAndStage(index)
 	createdAt := g.timestamp("deal", index)
-	closeDate := g.base.AddDate(0, int(index%6)+1, int(index%23))
+	name, amountMinor, closeDate := g.dealDetails(index)
 	forecastCategory := "pipeline"
 	var wonAt any
 	var lostAt any
@@ -204,11 +213,11 @@ func (g generator) dealRow(index int64) []any {
 		g.dealID(index).PG(),
 		g.pipelineID.PG(),
 		stageID.PG(),
-		fmt.Sprintf("Synthetic opportunity %06d", number),
+		name,
 		g.contactID(index % g.profile.Contacts).PG(),
 		g.companyID(index % g.profile.Companies).PG(),
 		g.ownerID.PG(),
-		int64(50_000 + (index%2_000)*2_500),
+		amountMinor,
 		"USD",
 		closeDate,
 		int(index % 2_000),
@@ -235,18 +244,19 @@ func (g generator) activityRow(index int64) []any {
 	}
 	priorities := [...]string{"normal", "high", "low"}
 	relatedType, relatedID := g.activityRelation(index)
+	title, body, dueAt := g.activityDetails(activityType, index, createdAt)
 	return []any{
 		g.workspaceID.PG(),
 		g.activityID(index).PG(),
 		activityType,
-		fmt.Sprintf("Synthetic %s %06d", activityType, index+1),
-		fmt.Sprintf("Generated %s content for deterministic testing.", activityType),
+		title,
+		body,
 		relatedType,
 		relatedID.PG(),
 		g.ownerID.PG(),
 		status,
 		priorities[index%int64(len(priorities))],
-		createdAt.Add(72 * time.Hour),
+		dueAt,
 		createdAt,
 		g.ownerID.PG(),
 		completedAt,
@@ -267,25 +277,66 @@ func (g generator) activityRelation(index int64) (string, ids.UUID) {
 }
 
 func (g generator) companySearchRow(index int64) []any {
-	name := fmt.Sprintf("Synthetic Company %06d", index+1)
-	domain := fmt.Sprintf("company-%06d.example.invalid", index+1)
+	name, domain, _ := g.companyName(index)
 	return []any{g.workspaceID.PG(), "company", g.companyID(index).PG(), name, domain, name + " " + domain, float32(1), g.timestamp("company", index)}
 }
 
 func (g generator) contactSearchRow(index int64) []any {
-	name := fmt.Sprintf("Synthetic Contact %06d", index+1)
-	email := fmt.Sprintf("contact-%06d@example.invalid", index+1)
+	firstName, lastName, _, email, _ := g.contactDetails(index)
+	name := firstName + " " + lastName
 	return []any{g.workspaceID.PG(), "contact", g.contactID(index).PG(), name, email, name + " " + email, float32(1), g.timestamp("contact", index)}
 }
 
 func (g generator) dealSearchRow(index int64) []any {
-	name := fmt.Sprintf("Synthetic opportunity %06d", index+1)
+	name, _, _ := g.dealDetails(index)
 	return []any{g.workspaceID.PG(), "deal", g.dealID(index).PG(), name, "USD", name, float32(1), g.timestamp("deal", index)}
 }
 
 func (g generator) noteSearchRow(noteIndex int64) []any {
 	activityIndex := noteIndex*4 + 3
-	title := fmt.Sprintf("Synthetic note %06d", activityIndex+1)
-	body := "Generated note content for deterministic testing."
+	title, body, _ := g.activityDetails("note", activityIndex, g.timestamp("activity", activityIndex))
 	return []any{g.workspaceID.PG(), "note", g.activityID(activityIndex).PG(), title, nil, title + " " + body, float32(0.8), g.timestamp("activity", activityIndex)}
+}
+
+func (g generator) companyName(index int64) (name, domain, industry string) {
+	if g.isDemo() {
+		company := demoCompanyAt(index)
+		return company.name, company.domain, company.industry
+	}
+	industries := [...]string{"Software", "Manufacturing", "Services", "Retail", "Research"}
+	domain = fmt.Sprintf("company-%06d.example.invalid", index+1)
+	return fmt.Sprintf("Synthetic Company %06d", index+1), domain, industries[index%int64(len(industries))]
+}
+
+func (g generator) contactDetails(index int64) (firstName, lastName, jobTitle, email, phone string) {
+	if g.isDemo() {
+		person := demoPersonAt(index)
+		company := demoCompanyAt(index % g.profile.Companies)
+		return person.first, person.last, person.title, demoEmail(person, company), demoPhone(index)
+	}
+	jobTitles := [...]string{"Account lead", "Operations manager", "Founder", "Sales manager", "Research lead"}
+	number := index + 1
+	return "Synthetic", fmt.Sprintf("Contact %06d", number), jobTitles[index%int64(len(jobTitles))],
+		fmt.Sprintf("contact-%06d@example.invalid", number), fmt.Sprintf("+1555%07d", number)
+}
+
+func (g generator) dealDetails(index int64) (name string, amountMinor int64, closeDate time.Time) {
+	if g.isDemo() {
+		deal := demoDealAt(index)
+		return deal.name, deal.amountMinor, g.today.AddDate(0, 0, deal.closeInDays)
+	}
+	return fmt.Sprintf("Synthetic opportunity %06d", index+1), int64(50_000 + (index%2_000)*2_500),
+		g.base.AddDate(0, int(index%6)+1, int(index%23))
+}
+
+func (g generator) activityDetails(activityType string, index int64, createdAt time.Time) (title, body string, dueAt time.Time) {
+	if g.isDemo() {
+		// Due dates run from three days ago to ten days ahead, in working hours.
+		day := g.today.AddDate(0, 0, int((index*5)%14)-3)
+		return demoActivityTitle(activityType, index), "",
+			day.Add(time.Duration(9+(index*3)%9) * time.Hour)
+	}
+	return fmt.Sprintf("Synthetic %s %06d", activityType, index+1),
+		fmt.Sprintf("Generated %s content for deterministic testing.", activityType),
+		createdAt.Add(72 * time.Hour)
 }
