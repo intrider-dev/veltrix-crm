@@ -42,7 +42,7 @@ test("a development user can accept a one-time workspace invitation", async ({
 
   await context.clearCookies();
   await page.goto("/register");
-  await page.getByLabel("Display name").fill(`Invited ${suffix}`);
+  await page.getByLabel("Full name").fill(`Invited ${suffix}`);
   // The registration field is intentionally labelled "Work email" in English;
   // autocomplete is the stable semantic contract across translated labels.
   await page.locator('input[autocomplete="email"]').fill(email);

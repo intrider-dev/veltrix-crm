@@ -34,14 +34,17 @@ test("workspace creation and switching preserve tenant isolation", async ({
   const workspaceName = `Isolated ${suffix}`;
   await page.goto("/workspace/new");
   await waitForAppReady(page);
-  await page.getByLabel("Workspace name").fill(workspaceName);
+  await page.getByLabel("Company name").fill(workspaceName);
   await page
-    .getByLabel("Workspace URL slug")
+    .getByLabel("Workspace address")
     .fill(`isolated-${suffix}`.slice(0, 63));
-  await page.getByLabel("Workspace timezone").fill("UTC");
-  await page.getByLabel("Default currency").fill("USD");
+  // Time zone and currency are Material selects with IANA and ISO options.
+  await page.getByRole("combobox", { name: "Time zone" }).click();
+  await page.getByRole("option", { name: "UTC", exact: true }).click();
+  await page.getByRole("combobox", { name: "Main currency" }).click();
+  await page.getByRole("option", { name: /^USD\b/ }).click();
   await page
-    .getByRole("button", { name: "Create workspace", exact: true })
+    .getByRole("button", { name: "Done, open Veltrix", exact: true })
     .click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.locator(".workspace-trigger .workspace-name")).toContainText(
