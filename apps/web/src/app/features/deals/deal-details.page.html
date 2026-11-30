@@ -1,6 +1,11 @@
 <div class="l-page deal-page">
   @if (store.loading() && !store.deal()) {
-    <div class="loading" [attr.aria-label]="i18n.t('common.app.loading')" aria-busy="true">
+    <div
+      class="loading"
+      role="status"
+      [attr.aria-label]="i18n.t('common.app.loading')"
+      aria-busy="true"
+    >
       <span class="skeleton back-line"></span>
       <span class="skeleton title-line"></span>
       <span class="skeleton facts-line"></span>
