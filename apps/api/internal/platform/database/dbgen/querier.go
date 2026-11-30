@@ -183,6 +183,10 @@ type Querier interface {
 	GetMailboxOutgoing(ctx context.Context, arg GetMailboxOutgoingParams) (MailboxOutgoingMessage, error)
 	GetMembershipByIDForUpdate(ctx context.Context, arg GetMembershipByIDForUpdateParams) (TenancyMembership, error)
 	GetMembershipByUserID(ctx context.Context, arg GetMembershipByUserIDParams) (TenancyMembership, error)
+	// Counters next to the navigation items. Each count follows the same visibility
+	// rules as the list it links to: stage access for deals and leads, project
+	// visibility and assignments for projects, and the actor's own tasks and mail.
+	GetNavigationCounts(ctx context.Context, arg GetNavigationCountsParams) (GetNavigationCountsRow, error)
 	GetNoteSearchSource(ctx context.Context, arg GetNoteSearchSourceParams) (GetNoteSearchSourceRow, error)
 	GetNotificationOutboxEvent(ctx context.Context, arg GetNotificationOutboxEventParams) (GetNotificationOutboxEventRow, error)
 	GetOutboxEventForWebhook(ctx context.Context, arg GetOutboxEventForWebhookParams) (GetOutboxEventForWebhookRow, error)

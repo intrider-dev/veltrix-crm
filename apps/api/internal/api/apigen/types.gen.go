@@ -3769,6 +3769,15 @@ type MutationCount struct {
 	Updated int64 `json:"updated"`
 }
 
+// NavigationCounts defines model for NavigationCounts.
+type NavigationCounts struct {
+	ActiveProjects int  `json:"activeProjects"`
+	MyOpenTasks    int  `json:"myOpenTasks"`
+	OpenDeals      *int `json:"openDeals"`
+	OpenLeads      *int `json:"openLeads"`
+	UnreadMail     int  `json:"unreadMail"`
+}
+
 // Notification defines model for Notification.
 type Notification struct {
 	CreatedAt       time.Time               `json:"createdAt"`

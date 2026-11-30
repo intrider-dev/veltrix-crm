@@ -887,6 +887,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Dashboard" }
         "404": { $ref: "#/components/responses/Problem" }
+  /workspaces/{workspaceId}/navigation-counts:
+    get:
+      operationId: reportingNavigationCounts
+      summary: Counters shown next to the navigation items
+      description: >-
+        Each count follows the visibility of the list it links to. Deal and lead
+        counts are null when the caller cannot read deals or leads.
+      security: [{ cookieSession: [] }, { bearerAPIKey: [] }]
+      parameters: [{ $ref: "#/components/parameters/WorkspaceId" }]
+      responses:
+        "200":
+          description: Navigation counters for the current member
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NavigationCounts" }
+        "404": { $ref: "#/components/responses/Problem" }
   /workspaces/{workspaceId}/contacts:
     get:
       operationId: customersListContacts
@@ -7555,6 +7571,15 @@ components:
         cancelledAt: { type: string, format: date-time }
         version: { type: integer, format: int64 }
         createdAt: { type: string, format: date-time }
+    NavigationCounts:
+      type: object
+      required: [openDeals, openLeads, activeProjects, myOpenTasks, unreadMail]
+      properties:
+        openDeals: { type: [integer, "null"], minimum: 0 }
+        openLeads: { type: [integer, "null"], minimum: 0 }
+        activeProjects: { type: integer, minimum: 0 }
+        myOpenTasks: { type: integer, minimum: 0 }
+        unreadMail: { type: integer, minimum: 0 }
     Dashboard:
       type: object
       required:
