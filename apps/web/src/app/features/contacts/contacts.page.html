@@ -1,0 +1,649 @@
+<div class="l-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('contacts.contacts.title') }}</h1>
+      <p>{{ summary() }}</p>
+    </div>
+    <div class="l-page-actions">
+      @if (permissions.allows('records.create')) {
+        <button type="button" class="c-button" (click)="openImport()">
+          <app-icon name="upload" />{{ i18n.t('contacts.import.action') }}
+        </button>
+      }
+      @if (permissions.allows('data.export') && store.mode() === 'contacts') {
+        <button
+          type="button"
+          class="c-button"
+          [disabled]="store.operationPending()"
+          (click)="exportContacts()"
+        >
+          <app-icon name="download" />{{ i18n.t('contacts.export.action') }}
+        </button>
+      }
+      @if (permissions.allows('records.create')) {
+        <button #addContactButton mat-flat-button type="button" (click)="openCreate()">
+          <app-icon name="add" />{{ i18n.t('contacts.contacts.add') }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <form
+    class="l-toolbar"
+    role="search"
+    [attr.aria-label]="i18n.t('contacts.filter.toolbarLabel')"
+    (submit)="search($event)"
+  >
+    @if (store.mode() === 'contacts') {
+      <button type="button" class="c-button" [matMenuTriggerFor]="statusMenu">
+        <app-icon name="filter" />{{ statusLabel() }}
+      </button>
+      <mat-menu #statusMenu="matMenu">
+        @for (option of statusOptions; track option.value) {
+          <button
+            mat-menu-item
+            type="button"
+            role="menuitemradio"
+            [attr.aria-checked]="store.status() === option.value"
+            (click)="setStatus(option.value)"
+          >
+            {{ i18n.t(option.label) }}
+            @if (store.status() === option.value) {
+              <app-icon class="menu-check" name="check" />
+            }
+          </button>
+        }
+      </mat-menu>
+      <button type="button" class="c-button saved-view-picker" [matMenuTriggerFor]="viewsMenu">
+        <app-icon name="bookmark" />{{ savedViewLabel() }}
+      </button>
+      <mat-menu #viewsMenu="matMenu">
+        <button
+          mat-menu-item
+          type="button"
+          role="menuitemradio"
+          [attr.aria-checked]="!selectedSavedView()"
+          (click)="applySavedView('')"
+        >
+          {{ i18n.t('contacts.savedViews.current') }}
+          @if (!selectedSavedView()) {
+            <app-icon class="menu-check" name="check" />
+          }
+        </button>
+        @for (view of store.savedViews(); track view.id) {
+          <button
+            mat-menu-item
+            type="button"
+            role="menuitemradio"
+            [attr.aria-checked]="selectedSavedView()?.id === view.id"
+            (click)="applySavedView(view.id)"
+          >
+            {{ view.name }}
+            @if (selectedSavedView()?.id === view.id) {
+              <app-icon class="menu-check" name="check" />
+            }
+          </button>
+        }
+        @if (permissions.allows('records.update')) {
+          <button mat-menu-item type="button" (click)="openSavedViewEditor()">
+            <app-icon name="add" />{{ i18n.t('contacts.savedViews.saveCurrent') }}
+          </button>
+          @if (selectedSavedView(); as selectedView) {
+            <button
+              mat-menu-item
+              type="button"
+              [disabled]="store.operationPending()"
+              (click)="deleteSavedView(selectedView)"
+            >
+              <app-icon name="trash" />{{ i18n.t('contacts.savedViews.delete') }}
+            </button>
+          }
+        }
+      </mat-menu>
+    }
+    <div class="c-segment" role="group" [attr.aria-label]="i18n.t('contacts.view.label')">
+      <button
+        type="button"
+        [class.selected]="store.mode() === 'contacts'"
+        [attr.aria-pressed]="store.mode() === 'contacts'"
+        (click)="setMode('contacts')"
+      >
+        {{ i18n.t('contacts.contacts.view.all') }}
+      </button>
+      <button
+        type="button"
+        [class.selected]="store.mode() === 'trash'"
+        [attr.aria-pressed]="store.mode() === 'trash'"
+        (click)="setMode('trash')"
+      >
+        {{ i18n.t('contacts.trash.title') }}
+      </button>
+    </div>
+    <span class="l-toolbar-spacer"></span>
+    @if (store.mode() === 'contacts') {
+      <label class="c-search-field">
+        <app-icon name="search" />
+        <span class="visually-hidden">{{ i18n.t('contacts.contacts.search') }}</span>
+        <input
+          type="search"
+          [placeholder]="i18n.t('contacts.contacts.search')"
+          [value]="store.query()"
+          (input)="setQuery($event)"
+        />
+      </label>
+    }
+  </form>
+
+  @if (store.mode() === 'contacts' && savedViewEditorOpen()) {
+    <form
+      class="list-notice saved-view-form"
+      [attr.aria-label]="i18n.t('contacts.savedViews.title')"
+      (submit)="saveCurrentView($event)"
+    >
+      <label class="c-search-field">
+        <span class="visually-hidden">{{ i18n.t('contacts.savedViews.name') }}</span>
+        <input
+          #savedViewNameInput
+          type="text"
+          maxlength="120"
+          [placeholder]="i18n.t('contacts.savedViews.name')"
+          [value]="savedViewName()"
+          (input)="setSavedViewName($event)"
+        />
+      </label>
+      <div>
+        @if (savedViewError()) {
+          <span class="text-critical" role="alert">{{ savedViewError() }}</span>
+        }
+        <button type="button" class="c-button" (click)="closeSavedViewEditor()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button
+          type="submit"
+          class="c-button c-button-primary"
+          [disabled]="store.operationPending()"
+        >
+          {{ i18n.t('contacts.savedViews.save') }}
+        </button>
+      </div>
+    </form>
+  }
+
+  @if (store.operationError()) {
+    <section class="list-notice critical" role="alert">
+      <span>{{ operationErrorMessage() }}</span>
+      <button type="button" class="c-button c-button-sm" (click)="store.clearOperationResult()">
+        {{ i18n.t('common.action.close') }}
+      </button>
+    </section>
+  }
+  @if (store.operationResult(); as result) {
+    <section class="list-notice" role="status">
+      <span>{{ i18n.t('contacts.bulk.completed', { count: result.updated }) }}</span>
+      <button type="button" class="c-button c-button-sm" (click)="store.clearOperationResult()">
+        {{ i18n.t('common.action.close') }}
+      </button>
+    </section>
+  }
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.load()" />
+  }
+
+  @if (store.mode() === 'contacts') {
+    <section class="grid-panel" [attr.aria-busy]="store.loading()">
+      @if (store.loading() && store.contacts().length === 0) {
+        <div class="list-skeleton">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
+      } @else if (store.contacts().length === 0) {
+        <div class="table-empty">
+          <p>{{ i18n.t('contacts.contacts.empty') }}</p>
+        </div>
+      } @else {
+        <ag-grid-angular
+          [theme]="gridTheme"
+          [modules]="gridModules"
+          [rowData]="gridRows()"
+          [columnDefs]="columns"
+          [defaultColDef]="defaultColumn"
+          [getRowId]="getRowId"
+          [rowSelection]="rowSelection()"
+          [animateRows]="false"
+          domLayout="autoHeight"
+          [rowHeight]="gridRowHeight()"
+          [headerHeight]="gridHeaderHeight()"
+          [ariaLabel]="
+            i18n.t(
+              permissions.allows('records.update') || permissions.allows('records.delete')
+                ? 'contacts.grid.label'
+                : 'contacts.grid.readonlyLabel'
+            )
+          "
+          (gridReady)="onGridReady($event)"
+          (selectionChanged)="selectionChanged($event)"
+          (rowClicked)="openRow($event)"
+          (cellKeyDown)="openRowFromKeyboard($event)"
+        />
+      }
+    </section>
+    @if (store.nextCursor()) {
+      <button
+        type="button"
+        class="c-button load-more-page"
+        [disabled]="store.loading()"
+        (click)="store.load(false)"
+      >
+        {{ i18n.t('web.contact.loadMore') }}
+      </button>
+    }
+
+    @if (selectedRows().length > 0) {
+      <section class="bulk-bar" [attr.aria-label]="i18n.t('contacts.bulk.title')">
+        <strong>{{ i18n.t('contacts.bulk.selected', { count: selectedRows().length }) }}</strong>
+        @if (permissions.allows('records.update')) {
+          @if (store.members().length > 0) {
+            <mat-select
+              panelClass="crm-select-panel"
+              class="bulk-select"
+              [aria-label]="i18n.t('contacts.bulk.assign')"
+              [placeholder]="i18n.t('contacts.bulk.assign')"
+              [value]="selectedOwnerId()"
+              (selectionChange)="setSelectedOwner($event.value)"
+            >
+              <mat-option value="">{{ i18n.t('contacts.bulk.unassigned') }}</mat-option>
+              @for (member of store.members(); track member.id) {
+                <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
+              }
+            </mat-select>
+            <button
+              type="button"
+              class="c-button c-button-sm"
+              [disabled]="store.operationPending()"
+              (click)="bulkAssign()"
+            >
+              {{ i18n.t('contacts.bulk.applyOwner') }}
+            </button>
+          }
+          @if (store.tags().length > 0) {
+            <mat-select
+              panelClass="crm-select-panel"
+              class="bulk-select"
+              [aria-label]="i18n.t('contacts.bulk.tag')"
+              [placeholder]="i18n.t('contacts.bulk.chooseTag')"
+              [value]="selectedTagId()"
+              (selectionChange)="setSelectedTag($event.value)"
+            >
+              @for (tag of store.tags(); track tag.id) {
+                <mat-option [value]="tag.id">{{ tag.name }}</mat-option>
+              }
+            </mat-select>
+            <mat-select
+              panelClass="crm-select-panel"
+              class="bulk-select"
+              [aria-label]="i18n.t('contacts.bulk.tagMode')"
+              [value]="tagMode()"
+              (selectionChange)="setTagMode($event.value)"
+            >
+              <mat-option value="add">{{ i18n.t('contacts.bulk.tagAdd') }}</mat-option>
+              <mat-option value="remove">{{ i18n.t('contacts.bulk.tagRemove') }}</mat-option>
+              <mat-option value="replace">{{ i18n.t('contacts.bulk.tagReplace') }}</mat-option>
+            </mat-select>
+            <button
+              type="button"
+              class="c-button c-button-sm"
+              [disabled]="!selectedTagId() || store.operationPending()"
+              (click)="bulkTag()"
+            >
+              {{ i18n.t('contacts.bulk.applyTag') }}
+            </button>
+          }
+        }
+        @if (permissions.allows('records.delete')) {
+          @if (bulkDeleteConfirm()) {
+            <span class="delete-confirm" role="alert">
+              {{ i18n.t('contacts.bulk.deleteConfirm', { count: selectedRows().length }) }}
+            </span>
+            <button
+              type="button"
+              class="c-button c-button-sm"
+              (click)="bulkDeleteConfirm.set(false)"
+            >
+              {{ i18n.t('common.action.cancel') }}
+            </button>
+            <button
+              #bulkDeleteConfirmButton
+              type="button"
+              class="c-button c-button-sm c-button-danger"
+              [disabled]="store.operationPending()"
+              (click)="bulkDelete()"
+            >
+              {{ i18n.t('contacts.bulk.confirmDelete') }}
+            </button>
+          } @else {
+            <button type="button" class="c-button c-button-sm" (click)="confirmBulkDelete()">
+              <app-icon name="trash" />{{ i18n.t('contacts.bulk.delete') }}
+            </button>
+          }
+        }
+      </section>
+    }
+  } @else {
+    <section class="c-table trash-table" [attr.aria-busy]="store.loading()">
+      @if (store.loading() && store.trash().length === 0) {
+        <div class="list-skeleton"><div class="skeleton"></div></div>
+      } @else if (store.trash().length === 0) {
+        <div class="table-empty">
+          <p>{{ i18n.t('contacts.trash.empty') }}</p>
+        </div>
+      } @else {
+        <div role="table" [attr.aria-label]="i18n.t('contacts.trash.title')">
+          <div class="c-table-head" role="row">
+            <span role="columnheader">{{ i18n.t('common.field.name') }}</span>
+            <span role="columnheader" class="col-email">{{ i18n.t('common.field.email') }}</span>
+            <span role="columnheader">{{ i18n.t('contacts.trash.deletedAt') }}</span>
+            <span role="columnheader"
+              ><span class="visually-hidden">{{ i18n.t('contacts.trash.actions') }}</span></span
+            >
+          </div>
+          @for (record of store.trash(); track record.id) {
+            <div class="c-table-row" role="row">
+              <span role="cell" class="ellipsis">{{ record.displayName }}</span>
+              <span role="cell" class="ellipsis col-email">{{ record.email ?? '—' }}</span>
+              <span role="cell" class="tabular">{{
+                i18n.date(record.deletedAt, { dateStyle: 'medium', timeStyle: 'short' })
+              }}</span>
+              <span role="cell" class="c-cell-end">
+                @if (permissions.allows('records.delete')) {
+                  <button
+                    type="button"
+                    class="c-button c-button-sm"
+                    [disabled]="store.operationPending()"
+                    (click)="restoreContact(record)"
+                  >
+                    {{ i18n.t('contacts.trash.restore') }}
+                  </button>
+                }
+              </span>
+            </div>
+          }
+        </div>
+      }
+    </section>
+    @if (store.trashNextCursor()) {
+      <button
+        type="button"
+        class="c-button load-more-page"
+        [disabled]="store.loading()"
+        (click)="store.load(false)"
+      >
+        {{ i18n.t('contacts.trash.loadMore') }}
+      </button>
+    }
+  }
+</div>
+
+@if (importOpen()) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeImport()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer import-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="import-contact-title"
+  >
+    <header>
+      <h2 id="import-contact-title">{{ i18n.t('contacts.import.title') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeImport()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <div class="entity-create-body import-body">
+      <p class="drawer-lead">{{ i18n.t('contacts.import.description') }}</p>
+      @if (!store.importPreview()) {
+        <label class="file-picker">
+          <app-icon name="upload" />
+          <span>{{ i18n.t('contacts.import.chooseFile') }}</span>
+          <input
+            #importFileInput
+            type="file"
+            accept=".csv,text/csv"
+            [disabled]="store.importBusy()"
+            (change)="previewImport($event)"
+          />
+        </label>
+        <small class="drawer-hint">{{ i18n.t('contacts.import.fileHint') }}</small>
+      } @else if (store.importPreview(); as preview) {
+        <section class="import-summary" aria-live="polite">
+          <strong>{{ i18n.t('contacts.import.rowsFound', { count: preview.totalRows }) }}</strong>
+          <span>{{
+            i18n.t('contacts.import.columnsFound', { count: preview.headers.length })
+          }}</span>
+        </section>
+
+        <div class="preview-table">
+          <table>
+            <thead>
+              <tr>
+                @for (header of preview.headers; track header) {
+                  <th scope="col">{{ header }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of preview.sampleRows; track $index) {
+                <tr>
+                  @for (header of preview.headers; track header) {
+                    <td>{{ row[header] }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (!store.importStatus()) {
+          <form class="mapping-form" (submit)="queueImport($event)">
+            <h3>{{ i18n.t('contacts.import.mappingTitle') }}</h3>
+            <p>{{ i18n.t('contacts.import.mappingDescription') }}</p>
+            <div class="mapping-grid">
+              @for (field of importFields; track field.key) {
+                <label class="native-field">
+                  <span>
+                    {{ i18n.t(field.label) }}
+                    @if (field.required) {
+                      <span aria-hidden="true">*</span>
+                    }
+                  </span>
+                  <mat-select
+                    panelClass="crm-select-panel"
+                    [aria-label]="i18n.t(field.label)"
+                    [value]="mappingValue(field.key)"
+                    (selectionChange)="setMapping(field.key, $event.value)"
+                  >
+                    <mat-option value="">{{ i18n.t('contacts.import.notMapped') }}</mat-option>
+                    @for (header of preview.headers; track header) {
+                      <mat-option [value]="header">{{ header }}</mat-option>
+                    }
+                  </mat-select>
+                </label>
+              }
+              @for (field of store.customFields(); track field.id) {
+                <label class="native-field">
+                  <span>{{ i18n.t('contacts.import.customField', { name: field.label }) }}</span>
+                  <mat-select
+                    panelClass="crm-select-panel"
+                    [aria-label]="i18n.t('contacts.import.customField', { name: field.label })"
+                    [value]="customMappingValue(field.fieldKey)"
+                    (selectionChange)="setCustomMapping(field.fieldKey, $event.value)"
+                  >
+                    <mat-option value="">{{ i18n.t('contacts.import.notMapped') }}</mat-option>
+                    @for (header of preview.headers; track header) {
+                      <mat-option [value]="header">{{ header }}</mat-option>
+                    }
+                  </mat-select>
+                </label>
+              }
+            </div>
+            @if (importMappingError()) {
+              <p class="text-critical" role="alert">{{ i18n.t(importMappingError()!) }}</p>
+            }
+            <div class="drawer-actions">
+              <button type="button" class="c-button" (click)="store.resetImport()">
+                {{ i18n.t('contacts.import.chooseAnother') }}
+              </button>
+              <button
+                type="submit"
+                class="c-button c-button-primary"
+                [disabled]="store.importBusy()"
+              >
+                {{ i18n.t('contacts.import.start') }}
+              </button>
+            </div>
+          </form>
+        }
+      }
+
+      @if (store.importStatus(); as status) {
+        <section class="import-progress" aria-live="polite">
+          <h3>{{ i18n.t(importStatusKey(status.status)) }}</h3>
+          <progress [max]="status.totalRows || 1" [value]="status.processedRows"></progress>
+          <p>
+            {{
+              i18n.t('contacts.import.progress', {
+                processed: status.processedRows,
+                total: status.totalRows,
+              })
+            }}
+          </p>
+          <dl>
+            <div>
+              <dt>{{ i18n.t('contacts.import.created') }}</dt>
+              <dd class="tabular">{{ status.createdRows }}</dd>
+            </div>
+            <div>
+              <dt>{{ i18n.t('contacts.import.errors') }}</dt>
+              <dd class="tabular">{{ status.errorRows }}</dd>
+            </div>
+          </dl>
+          <div class="drawer-actions">
+            @if (status.errorRows > 0 && store.importErrorsUrl()) {
+              <a
+                class="c-button"
+                [href]="store.importErrorsUrl()"
+                download="contact-import-errors.csv"
+                >{{ i18n.t('contacts.import.downloadErrors') }}</a
+              >
+            }
+            @if (status.status === 'completed' || status.status === 'failed') {
+              <button type="button" class="c-button" (click)="startAnotherImport()">
+                {{ i18n.t('contacts.import.another') }}
+              </button>
+            }
+          </div>
+        </section>
+      }
+      @if (store.importError()) {
+        <div class="list-notice critical" role="alert">
+          <span>{{ importErrorMessage() }}</span>
+          @if (store.importPreview() && store.importStatus()?.status !== 'failed') {
+            <button type="button" class="c-button c-button-sm" (click)="store.retryImport()">
+              {{ i18n.t('common.action.retry') }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </aside>
+}
+
+@if (createOpen()) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeCreate()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="create-contact-title"
+  >
+    <header>
+      <h2 id="create-contact-title">{{ i18n.t('contacts.contacts.createTitle') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeCreate()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <form class="entity-create-form" (submit)="create($event)" (input)="scheduleDraft()" novalidate>
+      <div class="entity-create-body">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('contacts.contacts.firstName') }}</mat-label>
+          <input matInput #firstName [formField]="contactForm.firstName" />
+          @if (contactForm.firstName().touched() && contactForm.firstName().invalid()) {
+            <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('contacts.contacts.lastName') }}</mat-label>
+          <input matInput [formField]="contactForm.lastName" />
+          @if (contactForm.lastName().touched() && contactForm.lastName().invalid()) {
+            <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('common.field.email') }}</mat-label>
+          <input matInput type="email" [formField]="contactForm.email" />
+          @if (contactForm.email().touched() && contactForm.email().invalid()) {
+            <mat-error>{{ i18n.t('auth.validation.email') }}</mat-error>
+          }
+        </mat-form-field>
+        <app-phone-input
+          [formField]="contactForm.phone"
+          [label]="i18n.t('common.field.phone')"
+          (validityChange)="phoneValid.set($event)"
+        />
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('contacts.contacts.jobTitle') }}</mat-label>
+          <input matInput [formField]="contactForm.jobTitle" />
+        </mat-form-field>
+        @if (createError()) {
+          <p class="text-critical" role="alert">{{ createError() }}</p>
+        }
+        @if (draftStatus()) {
+          <small class="drawer-hint" role="status">{{ i18n.t(draftStatus()!) }}</small>
+        }
+      </div>
+      <footer class="entity-create-actions">
+        <button mat-button type="button" (click)="closeCreate()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button mat-flat-button type="submit" [disabled]="store.creating()">
+          {{ i18n.t(store.creating() ? 'web.form.saving' : 'common.action.create') }}
+        </button>
+      </footer>
+    </form>
+  </aside>
+}

@@ -2,7 +2,6 @@ import { signal } from '@angular/core';
 import type { ComponentFixture } from '@angular/core/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import type { MatSelect } from '@angular/material/select';
 import { Router } from '@angular/router';
 
 import { ApiClient } from '../../core/api/api-client.service';
@@ -15,7 +14,7 @@ import { WorkspaceStore } from '../../core/workspace/workspace.store';
 import { ContactsPage } from './contacts.page';
 
 describe('ContactsPage', () => {
-  it('selects a newly created saved view after adding its option', async () => {
+  it('selects a newly created saved view and shows it on the view menu', async () => {
     const savedView: SavedView = {
       id: '018f0000-0000-7000-8000-000000000010',
       ownerId: '018f0000-0000-7000-8000-000000000020',
@@ -47,13 +46,11 @@ describe('ContactsPage', () => {
     await page.saveCurrentView(new SubmitEvent('submit'));
     fixture.detectChanges();
 
-    const picker = fixture.debugElement.query(By.css('.saved-view-picker mat-select'))
-      .componentInstance as MatSelect;
-    const optionValues: readonly unknown[] = picker.options.map(
-      (option) => option.value as unknown,
-    );
-    expect(optionValues).toContain(savedView.id);
-    expect(picker.value).toBe(savedView.id);
+    const picker = fixture.debugElement.query(By.css('.saved-view-picker'))
+      .nativeElement as HTMLButtonElement;
+    expect(page.store.savedViews().map((view) => view.id)).toContain(savedView.id);
+    expect(page.selectedSavedView()?.id).toBe(savedView.id);
+    expect(picker.textContent).toContain(savedView.name);
   });
 });
 
@@ -68,7 +65,9 @@ async function render(api: object): Promise<ComponentFixture<ContactsPage>> {
       {
         provide: I18nService,
         useValue: {
-          t: (key: string) => key,
+          t: (key: string, params: Record<string, unknown> = {}) =>
+            typeof params['value'] === 'string' ? `${key}: ${params['value']}` : key,
+          locale: () => 'en',
           plural: (key: string) => key,
           problem: (code: string) => code,
           date: (value: string) => value,

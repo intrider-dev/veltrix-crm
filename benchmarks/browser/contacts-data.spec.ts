@@ -74,7 +74,7 @@ test("CSV preview, linked import, saved view, and filtered export use real data"
 
   const search = page.getByLabel("Search contacts");
   await search.fill(displayName);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await search.press("Enter");
   const importedRow = page
     .getByRole("grid")
     .getByRole("row")
@@ -89,22 +89,25 @@ test("CSV preview, linked import, saved view, and filtered export use real data"
   await page.goto("/contacts");
   await waitForAppReady(page);
   await page.getByLabel("Search contacts").fill(displayName);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByLabel("Search contacts").press("Enter");
   const viewName = `Imported ${suffix}`;
+  const viewPicker = page.locator(".saved-view-picker");
+  await viewPicker.click();
   await page
-    .getByRole("button", { name: "Save current filters", exact: true })
+    .getByRole("menuitem", { name: "Save current filters", exact: true })
     .click();
   await page.getByLabel("View name").fill(viewName);
   await page.getByRole("button", { name: "Save view", exact: true }).click();
-  await expect(page.locator(".saved-view-picker select")).toHaveValue(/.+/);
+  await expect(viewPicker).toContainText(viewName);
 
   await page.goto("/dashboard");
   await waitForAppReady(page);
   await page.goto("/contacts");
   await waitForAppReady(page);
+  await page.locator(".saved-view-picker").click();
   await page
-    .locator(".saved-view-picker select")
-    .selectOption({ label: viewName });
+    .getByRole("menuitemradio", { name: viewName, exact: true })
+    .click();
   await expect(page.getByLabel("Search contacts")).toHaveValue(displayName);
   await expect(
     page.getByRole("grid").getByRole("row").filter({ hasText: displayName }),

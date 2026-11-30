@@ -1,5 +1,15 @@
-import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import type { ElementRef, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  Injector,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   FormField,
   email,
@@ -11,89 +21,121 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatMenuModule } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
 
-import type { Activity, CreateActivity, UpdateContact } from '../../core/api/api.types';
+import type { UpdateContact } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
 import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
 import { AttachmentPanelComponent } from '../../shared/attachments/attachment-panel.component';
 import { PhoneInputComponent } from '../../shared/forms/phone-input.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { relativeDay, shortDate } from './client-format';
 import { ContactDetailsStore } from './contact-details.store';
+import { MemberDirectory } from './member-directory';
+import { RecordActivityFeedComponent, type ActivityDraft } from './record-activity-feed.component';
+
+type ContactTab = 'feed' | 'files' | 'duplicates';
 
 @Component({
   selector: 'app-contact-details-page',
   imports: [
     AttachmentPanelComponent,
+    CdkTrapFocus,
     ErrorPanelComponent,
     FormField,
     IconComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
-    MatSelectModule,
+    MatMenuModule,
     PhoneInputComponent,
+    RecordActivityFeedComponent,
     RouterLink,
   ],
   providers: [ContactDetailsStore],
   template: `
-    <div class="page details-page">
-      <a mat-button routerLink="/contacts" class="back-control"
-        ><app-icon name="back" />{{ i18n.t('web.contact.back') }}</a
-      >
+    <div class="record-page">
+      <div class="record-top">
+        <a
+          class="c-button c-button-ghost c-button-sm"
+          routerLink="/contacts"
+          [attr.aria-label]="i18n.t('web.contact.back')"
+          ><app-icon name="back" />{{ i18n.t('contacts.contacts.title') }}</a
+        >
+        @if (store.contact(); as contact) {
+          <div class="record-actions">
+            @if (contact.email) {
+              <a class="c-button" [href]="'mailto:' + contact.email">{{
+                i18n.t('contacts.details.write')
+              }}</a>
+            }
+            @if (contact.phone) {
+              <a class="c-button c-button-primary" [href]="'tel:' + contact.phone">{{
+                i18n.t('contacts.details.call')
+              }}</a>
+            }
+            <button
+              #moreButton
+              type="button"
+              class="c-button icon-only"
+              [matMenuTriggerFor]="moreMenu"
+              [attr.aria-label]="i18n.t('contacts.details.more')"
+            >
+              <app-icon name="ellipsis" />
+            </button>
+            <mat-menu #moreMenu="matMenu" xPosition="before">
+              @if (permissions.allows('records.update')) {
+                <button mat-menu-item type="button" (click)="openEdit()">
+                  <app-icon name="edit" />{{ i18n.t('common.action.edit') }}
+                </button>
+              }
+              <button mat-menu-item type="button" (click)="showDuplicates()">
+                <app-icon name="copy" />{{ i18n.t('contacts.duplicates.find') }}
+              </button>
+              @if (permissions.allows('records.delete')) {
+                <button mat-menu-item type="button" (click)="deleteConfirm.set(true)">
+                  <app-icon name="trash" />{{ i18n.t('contacts.trash.moveAction') }}
+                </button>
+              }
+            </mat-menu>
+          </div>
+        }
+      </div>
+
       @if (store.error()) {
-        <app-error-panel [error]="store.error()" (retry)="load()" />
+        <app-error-panel class="record-error" [error]="store.error()" (retry)="load()" />
       }
       @if (store.loading() && !store.contact()) {
-        <div class="skeleton hero-skeleton"></div>
-        <div class="skeleton body-skeleton"></div>
+        <div class="record-skeleton" [attr.aria-busy]="true">
+          <div class="skeleton"></div>
+          <div class="skeleton"></div>
+        </div>
       } @else if (store.contact(); as contact) {
-        <header class="contact-hero panel">
-          <div class="contact-avatar" aria-hidden="true">
-            {{ contact.firstName.charAt(0) }}{{ contact.lastName.charAt(0) }}
-          </div>
-          <div>
-            <h1>{{ contact.displayName }}</h1>
+        <header class="record-title">
+          <h1>{{ contact.displayName }}</h1>
+          @if (contact.companyName && contact.companyId) {
             <p>
-              {{ contact.jobTitle }}
-              @if (contact.companyName) {
-                · <a [routerLink]="['/companies', contact.companyId]">{{ contact.companyName }}</a>
-              }
+              <a [routerLink]="['/companies', contact.companyId]">{{ contact.companyName }}</a>
             </p>
-          </div>
-          <div class="hero-actions">
-            <span class="status">{{
-              i18n.t(
-                contact.status === 'active' ? 'common.status.active' : 'common.status.inactive'
-              )
-            }}</span>
-            @if (permissions.allows('records.delete')) {
-              <button
-                mat-button
-                type="button"
-                class="danger-action"
-                (click)="deleteConfirm.set(true)"
-              >
-                {{ i18n.t('contacts.trash.moveAction') }}
-              </button>
-            }
-          </div>
+          } @else if (contact.companyName) {
+            <p>{{ contact.companyName }}</p>
+          }
         </header>
 
         @if (deleteConfirm()) {
-          <section class="destructive-confirm" role="alert">
+          <section class="record-notice critical" role="alert">
             <span>{{ i18n.t('contacts.trash.moveConfirm', { name: contact.displayName }) }}</span>
             <div>
-              <button mat-button type="button" (click)="deleteConfirm.set(false)">
+              <button type="button" class="c-button" (click)="deleteConfirm.set(false)">
                 {{ i18n.t('common.action.cancel') }}
               </button>
               <button
-                mat-flat-button
                 type="button"
-                class="danger-button"
+                class="c-button c-button-danger"
                 [disabled]="store.deleting()"
                 (click)="deleteContact()"
               >
@@ -103,200 +145,303 @@ import { ContactDetailsStore } from './contact-details.store';
           </section>
         }
         @if (deleteError()) {
-          <section class="conflict" role="alert">{{ deleteError() }}</section>
+          <section class="record-notice critical" role="alert">{{ deleteError() }}</section>
         }
-
         @if (store.conflict()) {
-          <section class="conflict" role="alert">
-            <strong>{{ i18n.t('contacts.problem.contact.conflict') }}</strong
-            ><button mat-button type="button" (click)="load()">
+          <section class="record-notice critical" role="alert">
+            <strong>{{ i18n.t('contacts.problem.contact.conflict') }}</strong>
+            <button type="button" class="c-button c-button-sm" (click)="load()">
               {{ i18n.t('common.action.retry') }}
             </button>
           </section>
         }
 
-        <div class="details-grid">
-          <section class="panel edit-panel">
-            <header>
-              <h2>{{ i18n.t('common.action.edit') }}</h2>
-              <small>{{ i18n.t('web.contact.unsaved') }}</small>
-            </header>
-            <form (submit)="save($event)" novalidate>
-              <div class="field-grid">
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('contacts.contacts.firstName') }}</mat-label
-                  ><input matInput [formField]="contactForm.firstName"
-                /></mat-form-field>
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('contacts.contacts.lastName') }}</mat-label
-                  ><input matInput [formField]="contactForm.lastName"
-                /></mat-form-field>
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('common.field.email') }}</mat-label
-                  ><input matInput type="email" [formField]="contactForm.email"
-                /></mat-form-field>
-                <app-phone-input
-                  [formField]="contactForm.phone"
-                  [label]="i18n.t('common.field.phone')"
-                  (validityChange)="phoneValid.set($event)"
-                />
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('contacts.contacts.jobTitle') }}</mat-label
-                  ><input matInput [formField]="contactForm.jobTitle"
-                /></mat-form-field>
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('contacts.contacts.source') }}</mat-label
-                  ><input matInput [formField]="contactForm.source"
-                /></mat-form-field>
-              </div>
-              @if (saveError()) {
-                <div class="form-error" role="alert">{{ saveError() }}</div>
-              }
-              @if (permissions.allows('records.update')) {
-                <div class="actions">
-                  <button mat-flat-button type="submit" [disabled]="store.saving()">
-                    {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
-                  </button>
-                </div>
-              }
-            </form>
-          </section>
+        <section class="record-facts" [attr.aria-label]="i18n.t('contacts.details.facts')">
+          <div class="fact">
+            <span>{{ i18n.t('contacts.contacts.jobTitle') }}</span>
+            <strong>{{ contact.jobTitle || '—' }}</strong>
+            @if (contact.source) {
+              <small>{{ contact.source }}</small>
+            }
+          </div>
+          <div class="fact">
+            <span>{{ i18n.t('contacts.details.lastContact') }}</span>
+            @if (contact.lastContactedAt) {
+              <strong class="tabular">{{ relative(contact.lastContactedAt) }}</strong>
+              <small class="tabular">{{ timeLabel(contact.lastContactedAt) }}</small>
+            } @else {
+              <strong>{{ i18n.t('contacts.details.never') }}</strong>
+            }
+          </div>
+          <div class="fact">
+            <span>{{ i18n.t('contacts.details.nextActivity') }}</span>
+            @if (contact.nextActivityAt) {
+              <strong class="tabular">{{ dateLabel(contact.nextActivityAt) }}</strong>
+              <small class="tabular">{{ timeLabel(contact.nextActivityAt) }}</small>
+            } @else {
+              <strong>{{ i18n.t('contacts.details.notPlanned') }}</strong>
+            }
+          </div>
+          <div class="fact">
+            <span>{{ i18n.t('common.field.owner') }}</span>
+            <strong>{{
+              members.name(contact.ownerId) ?? i18n.t('contacts.details.noOwner')
+            }}</strong>
+            <small>{{ i18n.t(statusKey(contact.status)) }}</small>
+          </div>
+        </section>
 
-          <section class="panel timeline-panel">
-            <header>
-              <h2>{{ i18n.t('activities.activity.timeline') }}</h2>
-              @if (permissions.allows('records.create')) {
-                <button mat-button type="button" (click)="activityOpen.set(!activityOpen())">
-                  <app-icon name="add" />{{ i18n.t('activities.activity.add') }}
+        <div class="record-body">
+          <div class="record-main">
+            <div class="record-tabs" role="tablist" [attr.aria-label]="contact.displayName">
+              @for (item of tabs; track item) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="'contact-tab-' + item"
+                  [attr.aria-selected]="tab() === item"
+                  [attr.aria-controls]="'contact-panel-' + item"
+                  [tabindex]="tab() === item ? 0 : -1"
+                  (click)="selectTab(item)"
+                  (keydown)="tabKeydown($event)"
+                >
+                  {{ i18n.t(tabKey(item)) }}
+                  @if (item === 'feed' && store.activities().length) {
+                    <small>{{ store.activities().length }}</small>
+                  } @else if (item === 'duplicates' && store.duplicatesLoaded()) {
+                    <small>{{ store.duplicates().length }}</small>
+                  }
                 </button>
               }
-            </header>
-            @if (activityOpen()) {
-              <form class="activity-form" (submit)="addActivity($event)">
-                <label
-                  >{{ i18n.t('activities.activity.task') }}
-                  <mat-select
-                    panelClass="crm-select-panel"
-                    class="crm-select"
-                    [aria-label]="i18n.t('web.activity.type')"
-                    [formField]="activityForm.type"
-                  >
-                    <mat-option value="task">{{ i18n.t('activities.activity.task') }}</mat-option>
-                    <mat-option value="call">{{ i18n.t('activities.activity.call') }}</mat-option>
-                    <mat-option value="meeting">{{
-                      i18n.t('activities.activity.meeting')
-                    }}</mat-option>
-                    <mat-option value="note">{{ i18n.t('activities.activity.note') }}</mat-option>
-                  </mat-select>
-                </label>
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('activities.activity.title') }}</mat-label
-                  ><input matInput [formField]="activityForm.title"
-                /></mat-form-field>
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('activities.activity.body') }}</mat-label
-                  ><textarea matInput rows="3" [formField]="activityForm.body"></textarea>
-                </mat-form-field>
-                <button mat-flat-button type="submit">{{ i18n.t('common.action.add') }}</button>
-              </form>
-            }
-            @if (store.activities().length === 0) {
-              <div class="empty-state">{{ i18n.t('dashboard.dashboard.emptyActivity') }}</div>
-            } @else {
-              <ol class="timeline">
-                @for (activity of store.activities(); track activity.id) {
-                  <li>
-                    <span class="dot" aria-hidden="true"></span>
-                    <article>
-                      <header>
-                        <strong>{{ activity.title }}</strong
-                        ><span>{{ i18n.t(activityTypeKey(activity.type)) }}</span>
-                      </header>
-                      @if (activity.body) {
-                        <p>{{ activity.body }}</p>
-                      }
-                      <time [attr.datetime]="activity.occurredAt">{{
-                        i18n.date(activity.occurredAt, { dateStyle: 'medium', timeStyle: 'short' })
-                      }}</time>
-                    </article>
-                  </li>
-                }
-              </ol>
-            }
-          </section>
-        </div>
-
-        <section class="panel duplicates-panel">
-          <header>
-            <div>
-              <h2>{{ i18n.t('contacts.duplicates.title') }}</h2>
-              <p>{{ i18n.t('contacts.duplicates.description') }}</p>
             </div>
-            <button
-              mat-stroked-button
-              type="button"
-              [disabled]="store.duplicatesLoading()"
-              (click)="store.loadDuplicates(id())"
+            <div
+              role="tabpanel"
+              [id]="'contact-panel-' + tab()"
+              [attr.aria-labelledby]="'contact-tab-' + tab()"
             >
-              {{
-                i18n.t(
-                  store.duplicatesLoaded()
-                    ? 'contacts.duplicates.refresh'
-                    : 'contacts.duplicates.find'
-                )
-              }}
-            </button>
-          </header>
-          @if (store.duplicatesError()) {
-            <div class="form-error" role="alert">{{ duplicateErrorMessage() }}</div>
-          }
-          @if (store.duplicatesLoading() && !store.duplicatesLoaded()) {
-            <div class="duplicates-skeleton skeleton"></div>
-          } @else if (store.duplicatesLoaded() && store.duplicates().length === 0) {
-            <div class="empty-state compact-empty">{{ i18n.t('contacts.duplicates.empty') }}</div>
-          } @else if (store.duplicates().length > 0) {
-            <ul class="duplicate-list">
-              @for (candidate of store.duplicates(); track candidate.id) {
-                <li>
-                  <div>
-                    <a [routerLink]="['/contacts', candidate.id]">{{ candidate.displayName }}</a>
-                    <span>{{ candidate.email ?? candidate.phone ?? '—' }}</span>
-                  </div>
-                  <div class="match-summary">
-                    <strong>{{ duplicateScore(candidate.score) }}</strong>
-                    <span>{{ i18n.t(duplicateReasonKey(candidate.reason)) }}</span>
-                  </div>
-                  @if (permissions.allows('records.delete')) {
-                    @if (mergeConfirmId() === candidate.id) {
-                      <div class="merge-confirm" role="alert">
-                        <span>{{ i18n.t('contacts.duplicates.mergeWarning') }}</span>
-                        <button mat-button type="button" (click)="mergeConfirmId.set(null)">
-                          {{ i18n.t('common.action.cancel') }}
-                        </button>
-                        <button
-                          mat-flat-button
-                          type="button"
-                          class="danger-button"
-                          [disabled]="store.merging() === candidate.id"
-                          (click)="mergeDuplicate(candidate.id)"
-                        >
-                          {{ i18n.t('contacts.duplicates.confirmMerge') }}
-                        </button>
-                      </div>
-                    } @else {
-                      <button mat-button type="button" (click)="mergeConfirmId.set(candidate.id)">
-                        {{ i18n.t('contacts.duplicates.merge') }}
+              @switch (tab()) {
+                @case ('feed') {
+                  <app-record-activity-feed
+                    inputId="contact-activity-input"
+                    [activities]="store.activities()"
+                    [canCreate]="permissions.allows('records.create')"
+                    [save]="saveActivity"
+                  />
+                }
+                @case ('files') {
+                  <app-attachment-panel entityType="contact" [entityId]="id()" />
+                }
+                @case ('duplicates') {
+                  <section class="duplicates">
+                    <header>
+                      <p>{{ i18n.t('contacts.duplicates.description') }}</p>
+                      <button
+                        type="button"
+                        class="c-button c-button-sm"
+                        [disabled]="store.duplicatesLoading()"
+                        (click)="store.loadDuplicates(id())"
+                      >
+                        {{
+                          i18n.t(
+                            store.duplicatesLoaded()
+                              ? 'contacts.duplicates.refresh'
+                              : 'contacts.duplicates.find'
+                          )
+                        }}
                       </button>
+                    </header>
+                    @if (store.duplicatesError()) {
+                      <p class="drawer-error" role="alert">{{ duplicateErrorMessage() }}</p>
                     }
-                  }
-                </li>
+                    @if (store.duplicatesLoading() && !store.duplicatesLoaded()) {
+                      <div class="skeleton duplicates-skeleton"></div>
+                    } @else if (store.duplicatesLoaded() && store.duplicates().length === 0) {
+                      <p class="muted">{{ i18n.t('contacts.duplicates.empty') }}</p>
+                    } @else if (store.duplicates().length > 0) {
+                      <ul>
+                        @for (candidate of store.duplicates(); track candidate.id) {
+                          <li>
+                            <div class="c-cell-stack">
+                              <a [routerLink]="['/contacts', candidate.id]">{{
+                                candidate.displayName
+                              }}</a>
+                              <span>{{ candidate.email ?? candidate.phone ?? '—' }}</span>
+                            </div>
+                            <div class="c-cell-stack">
+                              <span class="tabular">{{ duplicateScore(candidate.score) }}</span>
+                              <span>{{ i18n.t(duplicateReasonKey(candidate.reason)) }}</span>
+                            </div>
+                            @if (permissions.allows('records.delete')) {
+                              @if (mergeConfirmId() === candidate.id) {
+                                <div class="merge-confirm" role="alert">
+                                  <span>{{ i18n.t('contacts.duplicates.mergeWarning') }}</span>
+                                  <button
+                                    type="button"
+                                    class="c-button c-button-sm"
+                                    (click)="mergeConfirmId.set(null)"
+                                  >
+                                    {{ i18n.t('common.action.cancel') }}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="c-button c-button-sm c-button-danger"
+                                    [disabled]="store.merging() === candidate.id"
+                                    (click)="mergeDuplicate(candidate.id)"
+                                  >
+                                    {{ i18n.t('contacts.duplicates.confirmMerge') }}
+                                  </button>
+                                </div>
+                              } @else {
+                                <button
+                                  type="button"
+                                  class="c-button c-button-sm c-button-ghost"
+                                  (click)="mergeConfirmId.set(candidate.id)"
+                                >
+                                  {{ i18n.t('contacts.duplicates.merge') }}
+                                </button>
+                              }
+                            }
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </section>
+                }
               }
-            </ul>
-          }
-        </section>
-        <app-attachment-panel entityType="contact" [entityId]="id()" />
+            </div>
+          </div>
+
+          <aside class="record-aside">
+            <section class="kv-section" aria-labelledby="contact-card-title">
+              <header>
+                <h2 id="contact-card-title">{{ i18n.t('contacts.details.card') }}</h2>
+                @if (permissions.allows('records.update')) {
+                  <button
+                    #editButton
+                    type="button"
+                    class="c-button c-button-ghost c-button-sm"
+                    (click)="openEdit()"
+                  >
+                    {{ i18n.t('common.action.edit') }}
+                  </button>
+                }
+              </header>
+              <dl>
+                <div>
+                  <dt>{{ i18n.t('common.field.phone') }}</dt>
+                  <dd class="tabular">
+                    @if (contact.phone) {
+                      <a [href]="'tel:' + contact.phone">{{ contact.phone }}</a>
+                    } @else {
+                      —
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ i18n.t('common.field.email') }}</dt>
+                  <dd>
+                    @if (contact.email) {
+                      <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+                    } @else {
+                      —
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ i18n.t('contacts.contacts.company') }}</dt>
+                  <dd>
+                    @if (contact.companyName && contact.companyId) {
+                      <a [routerLink]="['/companies', contact.companyId]">{{
+                        contact.companyName
+                      }}</a>
+                    } @else {
+                      {{ contact.companyName || '—' }}
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt>{{ i18n.t('contacts.contacts.source') }}</dt>
+                  <dd>{{ contact.source || '—' }}</dd>
+                </div>
+                <div>
+                  <dt>{{ i18n.t('contacts.contacts.created') }}</dt>
+                  <dd class="tabular">{{ dateLabel(contact.createdAt) }}</dd>
+                </div>
+              </dl>
+            </section>
+          </aside>
+        </div>
       }
     </div>
+
+    @if (editOpen()) {
+      <button
+        class="entity-drawer-scrim"
+        type="button"
+        (click)="closeEdit()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      ></button>
+      <aside
+        class="entity-create-drawer"
+        role="dialog"
+        aria-modal="true"
+        cdkTrapFocus
+        [cdkTrapFocusAutoCapture]="true"
+        aria-labelledby="edit-contact-title"
+      >
+        <header>
+          <h2 id="edit-contact-title">{{ i18n.t('contacts.details.editTitle') }}</h2>
+          <button
+            mat-icon-button
+            type="button"
+            (click)="closeEdit()"
+            [attr.aria-label]="i18n.t('common.action.close')"
+          >
+            <app-icon name="close" />
+          </button>
+        </header>
+        <form class="entity-create-form" (submit)="save($event)" novalidate>
+          <div class="entity-create-body">
+            @if (saveError()) {
+              <p class="drawer-error" role="alert">{{ saveError() }}</p>
+            }
+            <mat-form-field appearance="outline"
+              ><mat-label>{{ i18n.t('contacts.contacts.firstName') }}</mat-label
+              ><input #firstNameInput matInput [formField]="contactForm.firstName"
+            /></mat-form-field>
+            <mat-form-field appearance="outline"
+              ><mat-label>{{ i18n.t('contacts.contacts.lastName') }}</mat-label
+              ><input matInput [formField]="contactForm.lastName"
+            /></mat-form-field>
+            <mat-form-field appearance="outline"
+              ><mat-label>{{ i18n.t('common.field.email') }}</mat-label
+              ><input matInput type="email" [formField]="contactForm.email"
+            /></mat-form-field>
+            <app-phone-input
+              [formField]="contactForm.phone"
+              [label]="i18n.t('common.field.phone')"
+              (validityChange)="phoneValid.set($event)"
+            />
+            <mat-form-field appearance="outline"
+              ><mat-label>{{ i18n.t('contacts.contacts.jobTitle') }}</mat-label
+              ><input matInput [formField]="contactForm.jobTitle"
+            /></mat-form-field>
+            <mat-form-field appearance="outline"
+              ><mat-label>{{ i18n.t('contacts.contacts.source') }}</mat-label
+              ><input matInput [formField]="contactForm.source"
+            /></mat-form-field>
+          </div>
+          <footer class="entity-create-actions">
+            <button mat-button type="button" (click)="closeEdit()">
+              {{ i18n.t('common.action.cancel') }}
+            </button>
+            <button mat-flat-button type="submit" [disabled]="store.saving()">
+              {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+            </button>
+          </footer>
+        </form>
+      </aside>
+    }
   `,
   styleUrl: './contact-details.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -306,8 +451,11 @@ export class ContactDetailsPage implements OnInit {
   readonly store = inject(ContactDetailsStore);
   readonly i18n = inject(I18nService);
   readonly permissions = inject(Permissions);
+  readonly members = inject(MemberDirectory);
+  readonly tabs: readonly ContactTab[] = ['feed', 'files', 'duplicates'];
+  readonly tab = signal<ContactTab>('feed');
   readonly saveError = signal<string | null>(null);
-  readonly activityOpen = signal(false);
+  readonly editOpen = signal(false);
   readonly deleteConfirm = signal(false);
   readonly deleteError = signal<string | null>(null);
   readonly mergeConfirmId = signal<string | null>(null);
@@ -331,13 +479,25 @@ export class ContactDetailsPage implements OnInit {
     );
     readonlyField(schema, { when: () => !this.permissions.allows('records.update') });
   });
-  readonly activityModel = signal<{
-    type: 'task' | 'call' | 'meeting' | 'note';
-    title: string;
-    body: string;
-  }>({ type: 'task', title: '', body: '' });
-  readonly activityForm = form(this.activityModel, (schema) => required(schema.title));
+  readonly firstNameInput = viewChild<ElementRef<HTMLInputElement>>('firstNameInput');
+  readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
+  readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreButton');
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+
+  readonly saveActivity = async (draft: ActivityDraft): Promise<boolean> => {
+    try {
+      await this.store.addActivity(this.id(), {
+        ...draft,
+        relatedType: 'contact',
+        relatedId: this.id(),
+        priority: 'normal',
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   ngOnInit(): void {
     void this.load();
@@ -345,16 +505,54 @@ export class ContactDetailsPage implements OnInit {
 
   async load(): Promise<void> {
     await this.store.load(this.id());
-    const contact = this.store.contact();
-    if (contact)
-      this.contactModel.set({
-        firstName: contact.firstName,
-        lastName: contact.lastName,
-        email: contact.email ?? '',
-        phone: contact.phone ?? '',
-        jobTitle: contact.jobTitle ?? '',
-        source: contact.source ?? '',
-      });
+    this.resetModel();
+  }
+
+  openEdit(): void {
+    this.resetModel();
+    this.saveError.set(null);
+    this.editOpen.set(true);
+    focusAfterNextRender(this.injector, () => this.firstNameInput()?.nativeElement);
+  }
+
+  closeEdit(): void {
+    this.editOpen.set(false);
+    focusAfterNextRender(
+      this.injector,
+      () => this.editButton()?.nativeElement ?? this.moreButton()?.nativeElement,
+    );
+  }
+
+  @HostListener('document:keydown.escape')
+  closeOnEscape(): void {
+    if (this.editOpen()) this.closeEdit();
+  }
+
+  selectTab(tab: ContactTab): void {
+    this.tab.set(tab);
+  }
+
+  tabKeydown(event: KeyboardEvent): void {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = this.tabs.indexOf(this.tab());
+    const next = this.tabs[(index + step + this.tabs.length) % this.tabs.length] ?? 'feed';
+    this.tab.set(next);
+    focusAfterNextRender(this.injector, () => document.getElementById(`contact-tab-${next}`));
+  }
+
+  tabKey(tab: ContactTab): AppMessageKey {
+    return tab === 'feed'
+      ? 'contacts.details.tabFeed'
+      : tab === 'files'
+        ? 'files.title'
+        : 'contacts.duplicates.title';
+  }
+
+  showDuplicates(): void {
+    this.tab.set('duplicates');
+    if (!this.store.duplicatesLoaded()) void this.store.loadDuplicates(this.id());
   }
 
   async save(event: SubmitEvent): Promise<void> {
@@ -382,31 +580,12 @@ export class ContactDetailsPage implements OnInit {
     };
     try {
       await this.store.save(this.id(), body);
+      this.closeEdit();
     } catch (error) {
       this.saveError.set(
         this.i18n.problem(error instanceof Error ? error.message : 'versionConflict'),
       );
     }
-  }
-
-  async addActivity(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    if (this.activityForm().invalid()) {
-      this.activityForm().markAsTouched();
-      return;
-    }
-    const value = this.activityModel();
-    const body: CreateActivity = {
-      type: value.type,
-      title: value.title.trim(),
-      body: value.body.trim() || null,
-      relatedType: 'contact',
-      relatedId: this.id(),
-      priority: 'normal',
-    };
-    await this.store.addActivity(this.id(), body);
-    this.activityModel.set({ type: 'task', title: '', body: '' });
-    this.activityOpen.set(false);
   }
 
   async deleteContact(): Promise<void> {
@@ -426,8 +605,24 @@ export class ContactDetailsPage implements OnInit {
       await this.store.mergeDuplicate(this.id(), candidateId);
       this.mergeConfirmId.set(null);
     } catch {
-      // The persistent duplicate panel renders the localized store error.
+      // The duplicates tab renders the localized store error.
     }
+  }
+
+  relative(value: string): string {
+    return relativeDay(this.i18n, value);
+  }
+
+  timeLabel(value: string): string {
+    return this.i18n.date(value, { hour: '2-digit', minute: '2-digit' });
+  }
+
+  dateLabel(value: string): string {
+    return shortDate(this.i18n, value);
+  }
+
+  statusKey(status: string): AppMessageKey {
+    return status === 'active' ? 'common.status.active' : 'common.status.inactive';
   }
 
   duplicateScore(score: number): string {
@@ -453,7 +648,16 @@ export class ContactDetailsPage implements OnInit {
     return this.i18n.problem(error instanceof Error ? error.message : 'generic');
   }
 
-  activityTypeKey(type: Activity['type']): AppMessageKey {
-    return `activities.activity.${type}` as AppMessageKey;
+  private resetModel(): void {
+    const contact = this.store.contact();
+    if (!contact) return;
+    this.contactModel.set({
+      firstName: contact.firstName,
+      lastName: contact.lastName,
+      email: contact.email ?? '',
+      phone: contact.phone ?? '',
+      jobTitle: contact.jobTitle ?? '',
+      source: contact.source ?? '',
+    });
   }
 }
