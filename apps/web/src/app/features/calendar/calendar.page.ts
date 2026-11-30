@@ -18,12 +18,13 @@ import { MatSelectModule } from '@angular/material/select';
 
 import type { CalendarActivity, CalendarActivityInput } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
+import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
 import { trimmedOrNull } from '../../shared/forms/feature-validation';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
-import { CalendarEventLegendComponent } from './calendar-event-legend.component';
+import { capitalize } from './calendar-format';
 import { CalendarMonthEventComponent } from './calendar-month-event.component';
 import { CalendarTimelineComponent } from './calendar-timeline.component';
 import { CalendarStore, calendarActivityIntersectsDay, type CalendarView } from './calendar.store';
@@ -36,7 +37,6 @@ type VisibilityScope = CalendarActivity['visibilityScope'];
   imports: [
     CdkTrapFocus,
     ErrorPanelComponent,
-    CalendarEventLegendComponent,
     CalendarMonthEventComponent,
     CalendarTimelineComponent,
     FormField,
@@ -48,61 +48,57 @@ type VisibilityScope = CalendarActivity['visibilityScope'];
   ],
   providers: [CalendarStore],
   template: `
-    <div class="calendar-page">
-      <header class="calendar-header">
-        <div class="title-block">
+    <div class="l-page calendar-page">
+      <header class="l-page-header">
+        <div class="l-page-text">
           <h1>{{ i18n.t('common.nav.calendar') }}</h1>
-          <p>{{ i18n.t('calendar.subtitle') }}</p>
+          <p>{{ summary() }}</p>
         </div>
+        @if (permissions.allows('records.create')) {
+          <div class="l-page-actions">
+            <button
+              #calendarCreateTrigger
+              class="c-button c-button-primary"
+              type="button"
+              (click)="openCreate()"
+            >
+              <app-icon name="add" />{{ i18n.t('calendar.add') }}
+            </button>
+          </div>
+        }
+      </header>
 
-        <div class="calendar-actions" [attr.aria-label]="i18n.t('calendar.controls')">
-          <div
-            class="segmented-control view-switcher"
-            role="group"
-            [attr.aria-label]="i18n.t('calendar.view')"
+      @if (store.error()) {
+        <app-error-panel [error]="store.error()" (retry)="store.load()" />
+      }
+
+      <section class="calendar-workspace" [attr.aria-busy]="store.loading()">
+        <div class="l-toolbar calendar-toolbar">
+          <button class="c-button" type="button" (click)="store.today()">
+            {{ i18n.t('common.date.today') }}
+          </button>
+          <button
+            class="c-button icon-only"
+            type="button"
+            (click)="store.move(-1)"
+            [attr.aria-label]="i18n.t('calendar.previous')"
           >
-            @for (view of views; track view) {
-              <button
-                mat-button
-                type="button"
-                [class.active]="store.view() === view"
-                [attr.aria-pressed]="store.view() === view"
-                (click)="store.setView(view)"
-              >
-                {{ i18n.t(viewKey(view)) }}
-              </button>
-            }
-          </div>
+            <app-icon name="back" />
+          </button>
+          <button
+            class="c-button icon-only"
+            type="button"
+            (click)="store.move(1)"
+            [attr.aria-label]="i18n.t('calendar.next')"
+          >
+            <app-icon name="chevron" />
+          </button>
+          <h2 class="range-label" aria-live="polite">{{ periodLabel() }}</h2>
 
-          <div class="period-navigation">
-            <button mat-stroked-button type="button" (click)="store.today()">
-              {{ i18n.t('common.date.today') }}
-            </button>
-            <button
-              mat-button
-              type="button"
-              class="icon-button"
-              (click)="store.move(-1)"
-              [attr.aria-label]="i18n.t('calendar.previous')"
-            >
-              <app-icon name="back" />
-            </button>
-            <button
-              mat-button
-              type="button"
-              class="icon-button"
-              (click)="store.move(1)"
-              [attr.aria-label]="i18n.t('calendar.next')"
-            >
-              <app-icon name="chevron" />
-            </button>
-          </div>
-
-          <label class="compact-select">
-            <span class="visually-hidden">{{ i18n.t('calendar.typeFilter') }}</span>
+          <div class="toolbar-filters">
             <mat-select
               panelClass="crm-select-panel"
-              class="crm-select"
+              class="crm-select filter-select"
               [aria-label]="i18n.t('calendar.typeFilter')"
               [value]="typeFilter()"
               (selectionChange)="setTypeFilter($event.value)"
@@ -112,36 +108,102 @@ type VisibilityScope = CalendarActivity['visibilityScope'];
                 <mat-option [value]="type">{{ i18n.t(typeKey(type)) }}</mat-option>
               }
             </mat-select>
-          </label>
+            <mat-select
+              panelClass="crm-select-panel"
+              class="crm-select filter-select"
+              multiple
+              [aria-label]="i18n.t('calendar.calendars')"
+              [value]="scopeSelection()"
+              (selectionChange)="setScopes($event.value)"
+            >
+              <mat-select-trigger>{{ scopeSummary() }}</mat-select-trigger>
+              @for (scope of scopes; track scope) {
+                <mat-option [value]="scope">
+                  {{ i18n.t(scopeKey(scope)) }} · {{ scopeCount(scope) }}
+                </mat-option>
+              }
+            </mat-select>
+            @if (store.icsUrl(); as url) {
+              <a
+                class="c-button icon-only"
+                [href]="url"
+                download="calendar.ics"
+                [attr.aria-label]="i18n.t('calendar.export')"
+                [attr.title]="i18n.t('calendar.export')"
+              >
+                <app-icon name="download" />
+              </a>
+            }
+          </div>
 
-          @if (store.icsUrl(); as url) {
-            <a
-              mat-stroked-button
-              class="export-action"
-              [href]="url"
-              download="calendar.ics"
-              [attr.aria-label]="i18n.t('calendar.export')"
-            >
-              <app-icon name="download" />
-            </a>
-          }
-          @if (permissions.allows('records.create')) {
-            <button
-              #calendarCreateTrigger
-              mat-flat-button
-              type="button"
-              class="create-action"
-              (click)="openCreate()"
-            >
-              <app-icon name="add" />{{ i18n.t('calendar.add') }}
-            </button>
-          }
+          <div class="c-segment" role="radiogroup" [attr.aria-label]="i18n.t('calendar.view')">
+            @for (view of views; track view) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="store.view() === view"
+                [attr.tabindex]="store.view() === view ? 0 : -1"
+                (click)="store.setView(view)"
+                (keydown)="segmentKeydown($event)"
+              >
+                {{ i18n.t(viewKey(view)) }}
+              </button>
+            }
+          </div>
         </div>
-      </header>
 
-      @if (store.error()) {
-        <app-error-panel [error]="store.error()" (retry)="store.load()" />
-      }
+        @if (store.view() === 'month') {
+          <div class="month-grid" role="group" [attr.aria-label]="i18n.t('common.nav.calendar')">
+            <div class="month-head" aria-hidden="true">
+              @for (weekday of weekdayLabels(); track $index) {
+                <span [class.is-weekend]="$index > 4">{{ weekday }}</span>
+              }
+            </div>
+            <div class="month-days">
+              @for (day of visibleDays(); track day.key) {
+                <article
+                  class="day-cell"
+                  [class.is-outside]="!day.currentMonth"
+                  [class.is-weekend]="isWeekend(day.date)"
+                  [attr.aria-label]="dayAriaLabel(day.date, day.items.length)"
+                >
+                  <button
+                    class="day-number"
+                    type="button"
+                    [class.is-today]="isToday(day.date)"
+                    [attr.aria-current]="isToday(day.date) ? 'date' : null"
+                    [attr.aria-label]="dayActionLabel(day.date)"
+                    (click)="openCreate(day.date)"
+                  >
+                    <time [attr.datetime]="day.key">{{ day.date.getDate() }}</time>
+                  </button>
+                  @if (store.loading() && store.activities().length === 0) {
+                    <span class="skeleton day-skeleton"></span>
+                  } @else {
+                    <div class="day-events">
+                      @for (item of day.items.slice(0, monthEventLimit); track item.id) {
+                        <app-calendar-month-event [item]="item" [highlightId]="highlightId()" />
+                      }
+                      @if (day.items.length > monthEventLimit) {
+                        <button class="more-events" type="button" (click)="selectDay(day.date)">
+                          +{{ day.items.length - monthEventLimit }} {{ i18n.t('calendar.more') }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+        } @else {
+          <app-calendar-timeline
+            [days]="visibleDays()"
+            [view]="store.view() === 'day' ? 'day' : 'week'"
+            [highlightId]="highlightId()"
+            (createRequested)="openCreate($event)"
+          />
+        }
+      </section>
 
       @if (createOpen()) {
         <button
@@ -252,161 +314,18 @@ type VisibilityScope = CalendarActivity['visibilityScope'];
               <button mat-button type="button" (click)="closeCreate()">
                 {{ i18n.t('common.action.cancel') }}
               </button>
-              <button mat-flat-button type="submit" [disabled]="store.saving()">
+              <button
+                mat-flat-button
+                type="submit"
+                [disabled]="store.saving()"
+                [attr.aria-busy]="store.saving()"
+              >
                 {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
               </button>
             </footer>
           </form>
         </aside>
       }
-
-      <div class="calendar-workspace">
-        <section class="calendar-surface" [attr.aria-busy]="store.loading()">
-          <header class="surface-heading">
-            <h2>{{ periodLabel() }}</h2>
-            <span>{{ visibleActivities().length }} {{ i18n.t('calendar.eventsCount') }}</span>
-          </header>
-
-          @if (store.view() === 'month') {
-            <div class="weekday-row" aria-hidden="true">
-              @for (weekday of weekdayLabels(); track weekday) {
-                <span>{{ weekday }}</span>
-              }
-            </div>
-            <div
-              class="calendar-grid month-view"
-              role="group"
-              [attr.aria-label]="i18n.t('common.nav.calendar')"
-            >
-              @if (store.loading() && store.activities().length === 0) {
-                @for (placeholder of placeholders; track placeholder) {
-                  <div class="skeleton day-cell"></div>
-                }
-              } @else {
-                @for (day of visibleDays(); track day.key) {
-                  <article
-                    class="day-cell"
-                    [class.outside]="!day.currentMonth"
-                    [class.today]="isToday(day.date)"
-                    [attr.aria-label]="dayAriaLabel(day.date, day.items.length)"
-                  >
-                    <button class="day-number" type="button" (click)="openCreate(day.date)">
-                      <time [attr.datetime]="day.key">{{ day.date.getDate() }}</time>
-                    </button>
-                    <div class="day-events">
-                      @for (item of day.items.slice(0, eventLimit()); track item.id) {
-                        <app-calendar-month-event [item]="item" />
-                      }
-                      @if (day.items.length > eventLimit()) {
-                        <span class="more-events"
-                          >+{{ day.items.length - eventLimit() }}
-                          {{ i18n.t('calendar.more') }}</span
-                        >
-                      }
-                    </div>
-                  </article>
-                }
-              }
-            </div>
-          } @else {
-            <app-calendar-timeline
-              [days]="visibleDays()"
-              [view]="store.view() === 'day' ? 'day' : 'week'"
-              (createRequested)="openCreate($event)"
-            />
-          }
-        </section>
-
-        <aside class="calendar-insights" [attr.aria-label]="i18n.t('calendar.insights')">
-          <section class="insight-card mini-calendar">
-            <header>
-              <div>
-                <h2>{{ i18n.t('calendar.miniCalendar') }}</h2>
-                <p>{{ monthLabel() }}</p>
-              </div>
-              <div class="mini-navigation">
-                <button
-                  type="button"
-                  (click)="store.moveMonth(-1)"
-                  [attr.aria-label]="i18n.t('calendar.previous')"
-                >
-                  <app-icon name="back" />
-                </button>
-                <button
-                  type="button"
-                  (click)="store.moveMonth(1)"
-                  [attr.aria-label]="i18n.t('calendar.next')"
-                >
-                  <app-icon name="chevron" />
-                </button>
-              </div>
-            </header>
-            <div class="mini-weekdays" aria-hidden="true">
-              @for (weekday of weekdayLabels(); track weekday) {
-                <span>{{ weekday }}</span>
-              }
-            </div>
-            <div class="mini-days">
-              @for (day of miniDays(); track day.key) {
-                <button
-                  type="button"
-                  [class.outside]="!day.currentMonth"
-                  [class.today]="isToday(day.date)"
-                  [class.has-events]="day.items.length > 0"
-                  (click)="selectDay(day.date)"
-                  [attr.aria-label]="dayAriaLabel(day.date, day.items.length)"
-                >
-                  {{ day.date.getDate() }}
-                </button>
-              }
-            </div>
-          </section>
-
-          <section class="insight-card upcoming-card">
-            <header>
-              <h2>{{ i18n.t('calendar.upcoming') }}</h2>
-              <span>{{ upcomingActivities().length }}</span>
-            </header>
-            <div class="upcoming-list">
-              @for (item of upcomingActivities(); track item.id) {
-                <article>
-                  <i [class]="'type-' + item.type"></i>
-                  <div>
-                    <span class="upcoming-type">{{ i18n.t(typeKey(item.type)) }}</span>
-                    <time [attr.datetime]="item.occurredAt">{{ upcomingDate(item) }}</time>
-                    <strong>{{ item.title }}</strong>
-                    <span class="upcoming-scope">{{ i18n.t(scopeKey(item.visibilityScope)) }}</span>
-                  </div>
-                </article>
-              } @empty {
-                <p class="empty-copy">{{ i18n.t('calendar.noUpcoming') }}</p>
-              }
-            </div>
-          </section>
-
-          <app-calendar-event-legend />
-
-          <section class="insight-card calendars-card">
-            <header>
-              <h2>{{ i18n.t('calendar.calendars') }}</h2>
-            </header>
-            <div class="calendar-filters">
-              @for (scope of scopes; track scope) {
-                <label>
-                  <input
-                    type="checkbox"
-                    [checked]="visibleScopes().has(scope)"
-                    (change)="toggleScope(scope)"
-                  />
-                  <span [class]="'scope-swatch scope-' + scope"></span>
-                  <span>{{ i18n.t(scopeKey(scope)) }}</span>
-                  <strong>{{ scopeCount(scope) }}</strong>
-                </label>
-              }
-            </div>
-          </section>
-        </aside>
-      </div>
     </div>
   `,
   styleUrl: './calendar.page.scss',
@@ -425,7 +344,7 @@ export class CalendarPage implements OnInit {
   readonly views = ['day', 'week', 'month'] as const;
   readonly activityTypes = ['meeting', 'call', 'task', 'note'] as const;
   readonly scopes = ['workspace', 'department', 'user'] as const;
-  readonly placeholders = Array.from({ length: 14 }, (_, index) => index);
+  readonly monthEventLimit = 3;
 
   readonly visibleActivities = computed(() =>
     this.store.activities().filter((item) => this.matchesFilters(item)),
@@ -441,40 +360,57 @@ export class CalendarPage implements OnInit {
         .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt)),
     }));
   });
-  readonly upcomingActivities = computed(() => {
+  /** The event happening now, or the next one later today. */
+  readonly highlightId = computed(() => {
     const now = Date.now();
-    const future = [...this.visibleActivities()]
+    const today = new Date();
+    const candidates = this.visibleActivities()
       .filter(
-        (item) => Date.parse(item.endsAt ?? item.occurredAt) >= now && item.status !== 'cancelled',
+        (item) =>
+          item.status === 'open' &&
+          calendarActivityIntersectsDay(item, today, this.i18n.currentTimeZone()) &&
+          eventEnd(item) > now,
       )
       .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt));
-    return future.slice(0, 5);
+    return candidates[0]?.id ?? null;
+  });
+  readonly scopeSelection = computed(() =>
+    this.scopes.filter((scope) => this.visibleScopes().has(scope)),
+  );
+  readonly summary = computed(() => {
+    if (this.store.loading() && this.store.activities().length === 0) {
+      return this.i18n.t('calendar.summary.loading');
+    }
+    const period = this.i18n.t(this.periodKey());
+    const anchor = this.store.anchor();
+    const monthOnly = this.store.view() === 'month';
+    const items = this.visibleActivities().filter((item) => {
+      if (item.status === 'cancelled') return false;
+      if (!monthOnly) return true;
+      const start = new Date(item.occurredAt);
+      return start.getFullYear() === anchor.getFullYear() && start.getMonth() === anchor.getMonth();
+    });
+    if (items.length === 0) return this.i18n.t('calendar.summary.empty', { period });
+    const category = pluralCategory(this.i18n.locale(), items.length);
+    const deals = items.filter((item) => item.relatedType === 'deal').length;
+    const count = this.i18n.t(`calendar.summary.count.${category}`, {
+      period,
+      count: items.length,
+    });
+    return deals > 0
+      ? `${count}${this.i18n.t('calendar.summary.deals', { count: deals })}`
+      : `${count}.`;
   });
   readonly weekdayLabels = computed(() =>
     Array.from({ length: 7 }, (_, index) =>
-      this.i18n.date(new Date(Date.UTC(2026, 0, 5 + index, 12)), {
-        weekday: 'short',
-        timeZone: 'UTC',
-      }),
+      capitalize(
+        this.i18n.date(new Date(Date.UTC(2026, 0, 5 + index, 12)), {
+          weekday: 'short',
+          timeZone: 'UTC',
+        }),
+      ),
     ),
   );
-  readonly miniDays = computed(() => {
-    const anchor = this.store.anchor();
-    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    const start = addDays(first, -((first.getDay() + 6) % 7));
-    return Array.from({ length: 42 }, (_, index) => {
-      const date = addDays(start, index);
-      const key = dateKey(date);
-      return {
-        date,
-        key,
-        currentMonth: date.getMonth() === anchor.getMonth(),
-        items: this.store
-          .activities()
-          .filter((item) => calendarActivityIntersectsDay(item, date, this.i18n.currentTimeZone())),
-      };
-    });
-  });
 
   readonly model = signal<{
     readonly type: CalendarActivityInput['type'];
@@ -552,27 +488,41 @@ export class CalendarPage implements OnInit {
     if (this.createOpen()) this.closeCreate();
   }
 
+  segmentKeydown(event: KeyboardEvent): void {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const index = this.views.indexOf(this.store.view());
+    const next = this.views[(index + step + this.views.length) % this.views.length];
+    void this.store.setView(next);
+    const group = (event.currentTarget as HTMLElement).parentElement;
+    focusAfterNextRender(this.injector, () =>
+      group?.querySelector<HTMLElement>('[aria-checked="true"]'),
+    );
+  }
+
   periodLabel(): string {
-    if (this.store.view() === 'month') return this.monthLabel();
+    const anchor = this.store.anchor();
+    const view = this.store.view();
+    if (view === 'month') {
+      return this.i18n.t('calendar.range.month', {
+        month: capitalize(this.calendarDate(anchor, { month: 'long' })),
+        year: anchor.getFullYear(),
+      });
+    }
+    if (view === 'day') {
+      return this.i18n.t('calendar.range.day', {
+        weekday: capitalize(this.calendarDate(anchor, { weekday: 'long' })),
+        date: this.calendarDate(anchor, { day: 'numeric', month: 'long' }),
+        year: anchor.getFullYear(),
+      });
+    }
     const range = this.store.range();
-    return `${this.calendarDate(range.start, { dateStyle: 'medium' })} – ${this.calendarDate(addDays(range.end, -1), { dateStyle: 'medium' })}`;
-  }
-
-  monthLabel(): string {
-    return this.calendarDate(this.store.anchor(), { month: 'long', year: 'numeric' });
-  }
-
-  eventLimit(): number {
-    return this.store.view() === 'month' ? 3 : 12;
-  }
-
-  upcomingDate(item: CalendarActivity): string {
-    return this.i18n.date(item.occurredAt, {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
+    const last = addDays(range.end, -1);
+    return this.i18n.t('calendar.range.week', {
+      start: this.calendarDate(range.start, { day: 'numeric', month: 'long' }),
+      end: this.calendarDate(last, { day: 'numeric', month: 'long' }),
+      year: last.getFullYear(),
     });
   }
 
@@ -580,8 +530,16 @@ export class CalendarPage implements OnInit {
     return dateKey(date) === dateKey(new Date());
   }
 
+  isWeekend(date: Date): boolean {
+    return date.getDay() === 0 || date.getDay() === 6;
+  }
+
   dayAriaLabel(date: Date, count: number): string {
     return `${this.calendarDate(date, { dateStyle: 'full' })}, ${count} ${this.i18n.t('calendar.eventsCount')}`;
+  }
+
+  dayActionLabel(date: Date): string {
+    return `${this.i18n.t('calendar.add')}: ${this.calendarDate(date, { dateStyle: 'full' })}`;
   }
 
   viewKey(view: CalendarView): 'calendar.view.day' | 'calendar.view.week' | 'calendar.view.month' {
@@ -608,11 +566,14 @@ export class CalendarPage implements OnInit {
     this.typeFilter.set(value);
   }
 
-  toggleScope(scope: VisibilityScope): void {
-    const next = new Set(this.visibleScopes());
-    if (next.has(scope) && next.size > 1) next.delete(scope);
-    else next.add(scope);
-    this.visibleScopes.set(next);
+  setScopes(value: readonly VisibilityScope[]): void {
+    this.visibleScopes.set(new Set(value.length ? value : this.scopes));
+  }
+
+  scopeSummary(): string {
+    const selected = this.scopeSelection();
+    if (selected.length === this.scopes.length) return this.i18n.t('calendar.allCalendars');
+    return selected.map((scope) => this.i18n.t(this.scopeKey(scope))).join(', ');
   }
 
   scopeCount(scope: VisibilityScope): number {
@@ -676,6 +637,21 @@ export class CalendarPage implements OnInit {
     this.closeCreate();
   }
 
+  private periodKey(): AppMessageKey {
+    const view = this.store.view();
+    const range = this.store.range();
+    const now = Date.now();
+    const current = range.start.getTime() <= now && now < range.end.getTime();
+    if (view === 'month') {
+      const anchor = this.store.anchor();
+      const today = new Date();
+      const sameMonth =
+        anchor.getFullYear() === today.getFullYear() && anchor.getMonth() === today.getMonth();
+      return sameMonth ? 'calendar.period.month.current' : 'calendar.period.month.other';
+    }
+    return current ? `calendar.period.${view}.current` : `calendar.period.${view}.other`;
+  }
+
   private calendarDate(date: Date, options: Intl.DateTimeFormatOptions): string {
     const value = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
     return this.i18n.date(value, { ...options, timeZone: 'UTC' });
@@ -687,6 +663,17 @@ export class CalendarPage implements OnInit {
       this.visibleScopes().has(item.visibilityScope)
     );
   }
+}
+
+function pluralCategory(locale: string, count: number): 'one' | 'few' | 'many' | 'other' {
+  const category = new Intl.PluralRules(locale).select(count);
+  return category === 'one' || category === 'few' || category === 'many' ? category : 'other';
+}
+
+function eventEnd(item: Pick<CalendarActivity, 'occurredAt' | 'endsAt'>): number {
+  const start = Date.parse(item.occurredAt);
+  const end = item.endsAt ? Date.parse(item.endsAt) : Number.NaN;
+  return Number.isFinite(end) && end > start ? end : start + 3_600_000;
 }
 
 function localDateTime(date: Date): string {

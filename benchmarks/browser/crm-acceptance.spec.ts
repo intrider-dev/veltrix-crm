@@ -135,8 +135,8 @@ test("company, deal, and task lifecycle is usable end to end", async ({
   await page.goto("/calendar");
   await waitForAppReady(page);
   const eventName = `Team event ${suffix}`;
-  await page.getByRole("button", { name: "Add event", exact: true }).click();
-  const eventEditor = page.locator("section.editor");
+  await page.getByRole("button", { name: "New event", exact: true }).click();
+  const eventEditor = page.locator("aside.entity-create-drawer");
   await eventEditor.getByLabel("Title", { exact: true }).fill(eventName);
   await eventEditor
     .getByRole("button", { name: "Create", exact: true })

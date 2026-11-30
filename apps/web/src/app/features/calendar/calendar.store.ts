@@ -35,7 +35,7 @@ export class CalendarStore {
   private readonly toasts = inject(ToastService);
   private requestSequence = 0;
 
-  readonly view = signal<CalendarView>('month');
+  readonly view = signal<CalendarView>('week');
   readonly anchor = signal(startOfDay(new Date()));
   readonly activities = signal<readonly CalendarActivity[]>([]);
   readonly members = signal<readonly WorkspaceMember[]>([]);
@@ -190,6 +190,7 @@ export function calendarEventLayout(
   day: Date,
   hourHeight = 48,
   timeZone?: string,
+  minHeight = 44,
 ): CalendarEventLayout {
   const dayStart = timeZone
     ? Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())
@@ -206,7 +207,7 @@ export function calendarEventLayout(
     ((Math.max(visibleEnd, visibleStart) - visibleStart) / 3_600_000) * hourHeight;
   return {
     top: Math.max(0, top),
-    height: Math.min(Math.max(44, proportionalHeight), 24 * hourHeight - top),
+    height: Math.min(Math.max(minHeight, proportionalHeight), 24 * hourHeight - top),
   };
 }
 

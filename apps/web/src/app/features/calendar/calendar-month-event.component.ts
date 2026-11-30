@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 
 import type { CalendarActivity } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { calendarEventTone, calendarTime, calendarTimeRange } from './calendar-format';
 
 type ActivityType = CalendarActivity['type'];
 
@@ -9,12 +10,12 @@ type ActivityType = CalendarActivity['type'];
   selector: 'app-calendar-month-event',
   template: `
     <article
-      [class]="'calendar-event type-' + item().type"
-      [class.is-completed]="item().status === 'completed'"
+      class="calendar-event"
+      [class]="'tone-' + tone()"
       [attr.aria-label]="eventAriaLabel()"
+      [attr.title]="item().title"
     >
-      <span class="event-type">{{ i18n.t(typeKey(item().type)) }}</span>
-      <time [attr.datetime]="item().occurredAt">{{ eventTimeRange() }}</time>
+      <time [attr.datetime]="item().occurredAt">{{ startTime() }}</time>
       <strong>{{ item().title }}</strong>
     </article>
   `,
@@ -23,18 +24,24 @@ type ActivityType = CalendarActivity['type'];
 })
 export class CalendarMonthEventComponent {
   readonly item = input.required<CalendarActivity>();
+  readonly highlightId = input<string | null>(null);
   readonly i18n = inject(I18nService);
 
-  eventTimeRange(): string {
-    const item = this.item();
-    const start = this.eventTime(item.occurredAt);
-    if (!item.endsAt || Date.parse(item.endsAt) <= Date.parse(item.occurredAt)) return start;
-    return `${start}–${this.eventTime(item.endsAt)}`;
+  tone(): string {
+    return calendarEventTone(this.item(), this.highlightId());
+  }
+
+  startTime(): string {
+    return calendarTime(this.i18n, this.item().occurredAt);
   }
 
   eventAriaLabel(): string {
     const item = this.item();
-    return [this.i18n.t(this.typeKey(item.type)), item.title, this.eventTimeRange()].join(', ');
+    return [
+      this.i18n.t(this.typeKey(item.type)),
+      item.title,
+      calendarTimeRange(this.i18n, item),
+    ].join(', ');
   }
 
   typeKey(
@@ -45,9 +52,5 @@ export class CalendarMonthEventComponent {
     | 'activities.activity.meeting'
     | 'activities.activity.note' {
     return `activities.activity.${type}`;
-  }
-
-  private eventTime(value: string): string {
-    return this.i18n.date(value, { hour: '2-digit', minute: '2-digit', hour12: false });
   }
 }
