@@ -28,6 +28,7 @@
     "generate:contracts": "node scripts/generate-contracts.mjs",
     "generate:brand": "node scripts/generate-product-config.mjs",
     "generate:i18n": "node scripts/generate-i18n.mjs",
+    "generate:icons": "node scripts/generate-icons.mjs",
     "i18n:extract": "node scripts/extract-i18n.mjs",
     "i18n:add-locale": "node scripts/i18n-add-locale.mjs",
     "i18n:pseudo": "node scripts/i18n-pseudo.mjs",

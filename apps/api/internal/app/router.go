@@ -64,6 +64,7 @@ func (application *Application) routes() http.Handler {
 				application.registerCallRoutes(workspace)
 				application.registerMailboxRoutes(workspace)
 				workspace.Get("/dashboard", application.dashboard)
+				workspace.Get("/navigation-counts", application.navigationCounts)
 				workspace.Get("/contacts", application.listContacts)
 				workspace.Post("/contacts", application.createContact)
 				workspace.Get("/contacts/{contactId}", application.getContact)

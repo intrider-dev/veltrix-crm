@@ -129,7 +129,9 @@ for (const route of ["/contacts", "/companies"] as const) {
             ((selectedTabBox?.y ?? 0) + (selectedTabBox?.height ?? 0) / 2),
         ),
       ).toBeLessThanOrEqual(2);
-      expect((segmentedBox?.height ?? 0) - (selectedTabBox?.height ?? 0)).toBeLessThanOrEqual(8);
+      expect(
+        (segmentedBox?.height ?? 0) - (selectedTabBox?.height ?? 0),
+      ).toBeLessThanOrEqual(8);
 
       const add = page.getByRole("button", {
         name: "Add company",
@@ -151,31 +153,35 @@ for (const route of ["/contacts", "/companies"] as const) {
   });
 }
 
-test("collapsed navigation centers every icon inside its sidebar column", async ({
+test("collapsed navigation centers every icon inside its rail column", async ({
   page,
 }, testInfo) => {
-  test.skip(testInfo.project.name === "mobile-390", "desktop and tablet behavior");
+  test.skip(
+    testInfo.project.name === "mobile-390",
+    "desktop and tablet behavior",
+  );
   const assertNoBrowserErrors = failOnBrowserErrors(page);
   await loginAsDemo(page);
   await setAppLanguage(page, "en");
   await page.goto("/dashboard");
   await waitForAppReady(page);
 
-  const sidebar = page.locator("aside.sidebar");
-  await sidebar.getByRole("button", { name: "Collapse navigation" }).click();
+  const sidebar = page.locator("aside.rail");
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
   await expect(page.locator(".shell")).toHaveClass(/nav-collapsed/);
   await expect
     .poll(async () => (await sidebar.boundingBox())?.width ?? 0)
-    .toBeCloseTo(68, 0);
+    .toBeCloseTo(64, 0);
   await expect(page.locator(".mobile-menu")).toBeHidden();
-  await expect(page.locator(".mobile-sidebar-close")).toBeHidden();
+  await expect(page.locator(".rail-close")).toBeHidden();
 
   const sidebarBox = await sidebar.boundingBox();
   expect(sidebarBox).not.toBeNull();
-  const sidebarCenter =
-    (sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0) / 2;
+  const sidebarCenter = (sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0) / 2;
   const iconCenters = await sidebar
-    .locator(".wordmark img, nav a app-icon, .collapse-button app-icon")
+    .locator(
+      ".workspace-trigger .mark, nav a app-icon, .account-trigger .avatar",
+    )
     .evaluateAll((elements) =>
       elements.map((element) => {
         const box = element.getBoundingClientRect();
@@ -187,11 +193,13 @@ test("collapsed navigation centers every icon inside its sidebar column", async 
     expect.soft(Math.abs(center - sidebarCenter)).toBeLessThanOrEqual(1);
   }
 
-  const active = sidebar.locator("nav a.active");
+  const active = sidebar.locator("nav a.selected");
   const activeBox = await active.boundingBox();
   expect(activeBox).not.toBeNull();
-  expect(Math.abs((activeBox?.width ?? 0) - (activeBox?.height ?? 0))).toBeLessThanOrEqual(1);
-  expect((activeBox?.x ?? 0)).toBeGreaterThanOrEqual((sidebarBox?.x ?? 0));
+  expect(
+    Math.abs((activeBox?.width ?? 0) - (activeBox?.height ?? 0)),
+  ).toBeLessThanOrEqual(1);
+  expect(activeBox?.x ?? 0).toBeGreaterThanOrEqual(sidebarBox?.x ?? 0);
   expect((activeBox?.x ?? 0) + (activeBox?.width ?? 0)).toBeLessThanOrEqual(
     (sidebarBox?.x ?? 0) + (sidebarBox?.width ?? 0),
   );
@@ -249,7 +257,7 @@ test("mobile navigation contains focus and restores its trigger", async ({
   await waitForAppReady(page);
 
   const trigger = page.getByRole("button", { name: "Open navigation" });
-  const navigation = page.locator("aside.sidebar");
+  const navigation = page.locator("aside.rail");
   await expect(navigation).toHaveAttribute("aria-hidden", "true");
   await expect(navigation).toHaveAttribute("inert", "");
   await trigger.click();

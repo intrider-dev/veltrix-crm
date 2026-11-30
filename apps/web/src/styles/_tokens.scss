@@ -1,0 +1,348 @@
+@use 'sass:list';
+@use 'sass:string';
+
+// Perspective v2, Veltrix brand. Values come from the Figma variables
+// (Theme light/dark, Brand = veltrix, Dimension). Components use only these roles.
+
+@mixin theme-light {
+  color-scheme: light;
+  --color-bg-canvas: #e8ece9;
+  --color-bg-surface: #fafbfa;
+  --color-bg-raised: #fafbfa;
+  --color-bg-sunken: #dce1de;
+  --color-bg-hover: #e8ece9;
+  --color-bg-pressed: #dce1de;
+  --color-bg-inverse: #141816;
+  --color-action-primary: #3ce89e;
+  --color-action-primary-hover: #62eeb1;
+  --color-action-secondary: #fafbfa;
+  --color-action-secondary-hover: #e8ece9;
+  --color-action-danger: #d6243c;
+  --color-action-disabled: #e8ece9;
+  --color-text-primary: #141816;
+  --color-text-secondary: #49504c;
+  --color-text-tertiary: #606863;
+  --color-text-disabled: #949c97;
+  --color-text-on-primary: #0d100e;
+  --color-text-on-brand: #0d100e;
+  --color-text-on-inverse: #f1f4f2;
+  --color-text-on-critical: #fafbfa;
+  --color-text-on-positive: #0d100e;
+  --color-text-brand: #007a4a;
+  --color-text-critical: #bd1f34;
+  --color-text-positive: #007a4a;
+  --color-text-attention: #8f5a00;
+  --color-border-subtle: #dce1de;
+  --color-border-default: #cad0cc;
+  --color-border-strong: #78807b;
+  --color-border-focus: #141816;
+  --color-border-critical: #d6243c;
+  --color-border-selected: #141816;
+  --color-border-image: rgb(0 0 0 / 10%);
+  --color-border-ring: rgb(0 0 0 / 10%);
+  --color-brand-signal: #3ce89e;
+  --color-brand-signal-subtle: #c9f7e0;
+  --color-status-critical: #d6243c;
+  --color-status-positive: #3ce89e;
+  --color-status-attention: #ffc54d;
+  --color-status-neutral: #e8ece9;
+  --color-data-series-1: #3ce89e;
+  --color-data-series-2: #49504c;
+  --color-data-series-3: #949c97;
+  --color-data-track: #dce1de;
+  --color-data-seq-1: #141816;
+  --color-data-seq-2: #343a36;
+  --color-data-seq-3: #606863;
+  --color-data-seq-4: #949c97;
+  --color-data-seq-5: #cad0cc;
+  --color-shadow-ambient: rgb(0 0 0 / 6%);
+  --color-shadow-key: rgb(0 0 0 / 12%);
+  --color-overlay-scrim: rgb(0 0 0 / 40%);
+}
+
+@mixin theme-dark {
+  color-scheme: dark;
+  --color-bg-canvas: #0d100e;
+  --color-bg-surface: #141816;
+  --color-bg-raised: #1b1f1d;
+  --color-bg-sunken: #080a09;
+  --color-bg-hover: #1b1f1d;
+  --color-bg-pressed: #232825;
+  --color-bg-inverse: #f1f4f2;
+  --color-action-primary: #3ce89e;
+  --color-action-primary-hover: #62eeb1;
+  --color-action-secondary: #1b1f1d;
+  --color-action-secondary-hover: #232825;
+  --color-action-danger: #d6243c;
+  --color-action-disabled: #1b1f1d;
+  --color-text-primary: #f1f4f2;
+  --color-text-secondary: #cad0cc;
+  --color-text-tertiary: #b2b9b5;
+  --color-text-disabled: #78807b;
+  --color-text-on-primary: #0d100e;
+  --color-text-on-brand: #0d100e;
+  --color-text-on-inverse: #0d100e;
+  --color-text-on-critical: #fafbfa;
+  --color-text-on-positive: #0d100e;
+  --color-text-brand: #3ce89e;
+  --color-text-critical: #ff9ca8;
+  --color-text-positive: #3ce89e;
+  --color-text-attention: #ffc247;
+  --color-border-subtle: #232825;
+  --color-border-default: #2a2f2c;
+  --color-border-strong: #78807b;
+  --color-border-focus: #f1f4f2;
+  --color-border-critical: #ff9ca8;
+  --color-border-selected: #3ce89e;
+  --color-border-image: rgb(255 255 255 / 10%);
+  --color-border-ring: rgb(255 255 255 / 8%);
+  --color-brand-signal: #3ce89e;
+  --color-brand-signal-subtle: #00573a;
+  --color-status-critical: #d6243c;
+  --color-status-positive: #3ce89e;
+  --color-status-attention: #ffc247;
+  --color-status-neutral: #1b1f1d;
+  --color-data-series-1: #3ce89e;
+  --color-data-series-2: #949c97;
+  --color-data-series-3: #49504c;
+  --color-data-track: #232825;
+  --color-data-seq-1: #e8ece9;
+  --color-data-seq-2: #cad0cc;
+  --color-data-seq-3: #949c97;
+  --color-data-seq-4: #606863;
+  --color-data-seq-5: #343a36;
+  --color-shadow-ambient: rgb(0 0 0 / 40%);
+  --color-shadow-key: rgb(0 0 0 / 60%);
+  --color-overlay-scrim: rgb(0 0 0 / 60%);
+}
+
+@mixin dimensions {
+  --font-family-text: 'Golos Text', system-ui, sans-serif;
+  --font-family-display: 'Golos Text', system-ui, sans-serif;
+  --font-weight-display: 600;
+
+  --space-0: 0;
+  --space-0-5: 0.125rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-control-x: 1rem;
+  --space-panel: 1rem;
+  --space-page-x: 1.5rem;
+  --space-stack: 1rem;
+
+  --radius-2xs: 2px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-full: 999px;
+  --radius-chip: 2px;
+  --radius-control: 4px;
+  --radius-panel: 6px;
+  --radius-overlay: 8px;
+
+  --size-icon-sm: 1rem;
+  --size-icon-md: 1.25rem;
+  --size-icon-lg: 1.5rem;
+  --size-avatar-sm: 1.5rem;
+  --size-avatar-md: 2rem;
+  --size-avatar-lg: 2.5rem;
+  --size-control-sm: 2rem;
+  --size-control-md: 2.5rem;
+  --size-control-lg: 3rem;
+  --size-rail: 14.5rem;
+  --size-rail-compact: 4rem;
+  --size-sheet: 25rem;
+
+  --border-width-default: 1px;
+  --border-width-strong: 2px;
+
+  --shadow-raised:
+    0 1px 2px var(--color-shadow-ambient), 0 2px 8px -2px var(--color-shadow-ambient);
+  --shadow-overlay: 0 2px 6px var(--color-shadow-ambient), 0 12px 32px -8px var(--color-shadow-key);
+  --shadow-modal: 0 4px 12px var(--color-shadow-ambient), 0 24px 64px -12px var(--color-shadow-key);
+  --shadow-drag: 0 4px 12px var(--color-shadow-ambient), 0 16px 40px -8px var(--color-shadow-key);
+  --focus-ring: 0 0 0 2px var(--color-bg-surface), 0 0 0 4px var(--color-border-focus);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 120ms;
+  --duration-hover: 160ms;
+  --duration-menu: 180ms;
+  --duration-sheet: 320ms;
+  --duration-sheet-exit: 200ms;
+}
+
+// Text styles: .t-<group>-<size>. Sizes in rem, line heights on the 4px grid.
+@mixin text-styles {
+  $styles: (
+    'display-xl': (
+      4.5rem,
+      4.5rem,
+      -2px,
+      display,
+    ),
+    'display-lg': (
+      3.5rem,
+      3.75rem,
+      -1.5px,
+      display,
+    ),
+    'display-md': (
+      2.5rem,
+      2.75rem,
+      -1px,
+      display,
+    ),
+    'heading-large-title': (
+      2.125rem,
+      2.5rem,
+      -0.5px,
+      display,
+    ),
+    'heading-xl': (
+      1.75rem,
+      2rem,
+      -0.5px,
+      display,
+    ),
+    'heading-lg': (
+      1.25rem,
+      1.75rem,
+      -0.5px,
+      600,
+    ),
+    'heading-md': (
+      1rem,
+      1.5rem,
+      0,
+      600,
+    ),
+    'heading-sm': (
+      0.875rem,
+      1.25rem,
+      0,
+      600,
+    ),
+    'body-lg': (
+      1rem,
+      1.5rem,
+      0,
+      400,
+    ),
+    'body-lg-strong': (
+      1rem,
+      1.5rem,
+      0,
+      500,
+    ),
+    'body-md': (
+      0.875rem,
+      1.25rem,
+      0,
+      400,
+    ),
+    'body-md-strong': (
+      0.875rem,
+      1.25rem,
+      0,
+      500,
+    ),
+    'body-sm': (
+      0.8125rem,
+      1.25rem,
+      0,
+      400,
+    ),
+    'caption-md': (
+      0.75rem,
+      1rem,
+      0,
+      400,
+    ),
+    'caption-strong': (
+      0.75rem,
+      1rem,
+      0,
+      500,
+    ),
+    'label-lg': (
+      1rem,
+      1.25rem,
+      0,
+      500,
+    ),
+    'label-md': (
+      0.875rem,
+      1.25rem,
+      0,
+      500,
+    ),
+    'label-sm': (
+      0.8125rem,
+      1rem,
+      0,
+      500,
+    ),
+    'numeric-hero': (
+      6rem,
+      6rem,
+      -3px,
+      display,
+    ),
+    'numeric-display': (
+      3rem,
+      3rem,
+      -1.5px,
+      display,
+    ),
+    'numeric-lg': (
+      1.5rem,
+      2rem,
+      -0.5px,
+      600,
+    ),
+    'numeric-md': (
+      0.875rem,
+      1.25rem,
+      0,
+      500,
+    ),
+    'numeric-sm': (
+      0.8125rem,
+      1.25rem,
+      0,
+      400,
+    ),
+    'numeric-xs': (
+      0.75rem,
+      1rem,
+      0,
+      400,
+    ),
+  );
+  @each $name, $s in $styles {
+    .t-#{$name} {
+      font-size: list.nth($s, 1);
+      line-height: list.nth($s, 2);
+      letter-spacing: list.nth($s, 3);
+      @if list.nth($s, 4) == display {
+        font-family: var(--font-family-display);
+        font-weight: var(--font-weight-display);
+      } @else {
+        font-weight: list.nth($s, 4);
+      }
+      @if string.index($name, 'numeric') == 1 {
+        font-variant-numeric: tabular-nums;
+      }
+    }
+  }
+}

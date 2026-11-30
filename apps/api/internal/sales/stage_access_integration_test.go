@@ -13,6 +13,7 @@ import (
 
 	"github.com/veltrixcrm/veltrix-crm/apps/api/internal/identity"
 	"github.com/veltrixcrm/veltrix-crm/apps/api/internal/platform/database"
+	"github.com/veltrixcrm/veltrix-crm/apps/api/internal/platform/database/dbgen"
 	"github.com/veltrixcrm/veltrix-crm/apps/api/internal/platform/errx"
 	"github.com/veltrixcrm/veltrix-crm/apps/api/internal/platform/events"
 	"github.com/veltrixcrm/veltrix-crm/apps/api/internal/platform/ids"
@@ -283,6 +284,16 @@ func TestStageRoleAccessIsFailClosedAndTenantScopedOnPostgreSQL(t *testing.T) {
 		}
 		if dashboard.OpenPipelineMinor != 20000 {
 			return errors.New("dashboard aggregate included a deal in a hidden stage")
+		}
+		counts, countErr := workspace.Queries.GetNavigationCounts(ctx, dbgen.GetNavigationCountsParams{
+			WorkspaceID: workspaceID.PG(), ActorRole: workspace.Membership.Role,
+			ActorUserID: workspace.Membership.UserID, MembershipID: workspace.Membership.ID,
+		})
+		if countErr != nil {
+			return countErr
+		}
+		if counts.OpenDeals != 1 {
+			return errors.New("navigation deal counter included a deal in a hidden stage")
 		}
 		var stages []struct {
 			StageID string `json:"stageId"`

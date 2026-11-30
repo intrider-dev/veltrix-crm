@@ -76,7 +76,7 @@ test("a development user can accept a one-time workspace invitation", async ({
     .getByRole("button", { name: "Open workspace", exact: true })
     .click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator("mat-select.workspace-select")).toContainText(
+  await expect(page.locator(".workspace-trigger .workspace-name")).toContainText(
     invitedWorkspace.name,
   );
 
@@ -85,7 +85,7 @@ test("a development user can accept a one-time workspace invitation", async ({
   // against the user that has just joined.
   await context.clearCookies();
   await loginWithCredentials(page);
-  await expect(page.locator("mat-select.workspace-select")).toContainText(
+  await expect(page.locator(".workspace-trigger .workspace-name")).toContainText(
     invitedWorkspace.name,
   );
 

@@ -63,6 +63,7 @@ export type ParticipantMutation = components['schemas']['ParticipantMutation'];
 export type Activity = components['schemas']['Activity'];
 export type CreateActivity = components['schemas']['CreateActivity'];
 export type Dashboard = components['schemas']['Dashboard'];
+export type NavigationCounts = components['schemas']['NavigationCounts'];
 export type SearchResult = components['schemas']['SearchResult'];
 export type AuditEvent = components['schemas']['AuditEvent'];
 export type ContentTranslation = components['schemas']['ContentTranslation'];

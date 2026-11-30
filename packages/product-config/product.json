@@ -7,8 +7,8 @@
   "supportUrl": "https://github.com/intrider-dev/veltrix-crm/issues",
   "securityUrl": "https://github.com/intrider-dev/veltrix-crm/security/policy",
   "logoPath": "/icons/veltrix-mark.svg",
-  "themeColor": "#7061f2",
-  "backgroundColor": "#070d17",
+  "themeColor": "#080a09",
+  "backgroundColor": "#e8ece9",
   "defaultLocale": "en",
   "supportedLocales": ["en", "ru"],
   "defaultTheme": "system"

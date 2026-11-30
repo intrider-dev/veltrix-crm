@@ -548,6 +548,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspaceId}/navigation-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Counters shown next to the navigation items
+         * @description Each count follows the visibility of the list it links to. Deal and lead counts are null when the caller cannot read deals or leads.
+         */
+        get: operations["reportingNavigationCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspaceId}/contacts": {
         parameters: {
             query?: never;
@@ -4268,6 +4288,13 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        NavigationCounts: {
+            openDeals: number | null;
+            openLeads: number | null;
+            activeProjects: number;
+            myOpenTasks: number;
+            unreadMail: number;
+        };
         Dashboard: {
             /** Format: int64 */
             openPipelineMinor: number;
@@ -5835,6 +5862,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    reportingNavigationCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspaceId: components["parameters"]["WorkspaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Navigation counters for the current member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NavigationCounts"];
                 };
             };
             404: components["responses"]["Problem"];

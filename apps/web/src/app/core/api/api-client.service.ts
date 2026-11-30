@@ -44,6 +44,7 @@ import type {
   CustomFieldDefinition,
   CustomFieldDefinitionInput,
   Dashboard,
+  NavigationCounts,
   DashboardPreferences,
   Deal,
   DealLineItem,
@@ -224,6 +225,12 @@ export class ApiClient {
 
   dashboard(workspaceId: string): Promise<Dashboard> {
     return this.request(this.http.get<Dashboard>(this.workspaceUrl(workspaceId, 'dashboard')));
+  }
+
+  navigationCounts(workspaceId: string): Promise<NavigationCounts> {
+    return this.request(
+      this.http.get<NavigationCounts>(this.workspaceUrl(workspaceId, 'navigation-counts')),
+    );
   }
 
   listContacts(
