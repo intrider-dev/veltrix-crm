@@ -39,6 +39,9 @@ jobs:
       - name: Load deterministic small dataset
         run: docker compose run --rm --no-deps benchmark-seed seed --profile small
 
+      - name: Let the k6 container write its results
+        run: mkdir -p benchmarks/results && chmod 0777 benchmarks/results
+
       - name: Run short k6 smoke profile
         run: |
           docker compose --profile benchmark run --rm --no-deps \
