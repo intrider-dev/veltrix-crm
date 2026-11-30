@@ -837,7 +837,9 @@ button.c-table-row {
 }
 
 .deal-card.cdk-drag-placeholder {
-  border: 1px dashed var(--color-border-strong);
+  /* An outline keeps the placeholder exactly the size of the lifted card. */
+  outline: 1px dashed var(--color-border-strong);
+  outline-offset: -1px;
   background: transparent;
   box-shadow: none;
 }
