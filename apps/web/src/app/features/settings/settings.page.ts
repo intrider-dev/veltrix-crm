@@ -1,497 +1,328 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import type { OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormField, disabled, form, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { MatSelectModule } from '@angular/material/select';
 import type { SupportedLocale } from '@veltrix-crm/product-config';
 
 import { AuthStore } from '../../core/auth/auth.store';
 import { Permissions } from '../../core/auth/permissions';
-import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
-import {
-  AppearanceStore,
-  type DensityPreference,
-  type ThemePreference,
-} from '../../core/preferences/appearance.store';
 import { WorkspaceStore } from '../../core/workspace/workspace.store';
-import { IconComponent } from '../../shared/icon/icon.component';
+import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { LocalizationSettingsStore } from '../translations/localization-settings.store';
+import { PersonalPreferencesComponent } from './personal-preferences.component';
+import { SettingsSectionHeaderComponent } from './settings-section-header.component';
 
+/** Sample amount used only to preview number formatting. */
+const previewAmount = 1_240_000;
+
+/** Language and formats: workspace locale policy plus personal language and appearance. */
 @Component({
   selector: 'app-settings-page',
-  imports: [IconComponent, MatButtonModule, RouterLink],
+  imports: [
+    ErrorPanelComponent,
+    FormField,
+    MatButtonModule,
+    MatSelectModule,
+    PersonalPreferencesComponent,
+    SettingsSectionHeaderComponent,
+  ],
+  providers: [LocalizationSettingsStore],
   template: `
-    <div class="page settings-page">
-      <header class="page-header">
-        <div>
-          <h1>{{ i18n.t('settings.settings.title') }}</h1>
-        </div>
-      </header>
-      @if (message()) {
-        <div
-          class="settings-message"
-          [class.error]="messageError()"
-          role="status"
-          aria-live="polite"
-        >
-          {{ message() }}
+    <section class="settings-section" aria-labelledby="settings-section-title">
+      <app-settings-section-header
+        [heading]="i18n.t('settings.section.language.title')"
+        [description]="i18n.t('settings.section.language.description')"
+      >
+        @if (canWrite() && store.settings()) {
+          <button
+            mat-flat-button
+            type="submit"
+            form="locale-policy-form"
+            [disabled]="store.saving()"
+            [attr.aria-busy]="store.saving()"
+          >
+            {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+          </button>
+        }
+      </app-settings-section-header>
+
+      @if (store.error()) {
+        <app-error-panel [error]="store.error()" (retry)="load()" />
+      }
+      @if (store.conflict()) {
+        <div class="banner critical" role="alert">
+          <span>{{ i18n.t('translations.policyConflict') }}</span>
+          <button mat-button type="button" (click)="load()">
+            {{ i18n.t('common.action.retry') }}
+          </button>
         </div>
       }
-      <section class="panel setting-section">
-        <header>
-          <div>
-            <h2>{{ i18n.t('settings.settings.language') }}</h2>
-            <p>{{ i18n.t('settings.language.description') }}</p>
-          </div>
-        </header>
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.language.label') }}</strong
-            ><small
-              >{{ i18n.t('settings.workspace.defaultLanguage') }}: {{ workspaceLocale() }}</small
-            >
-          </div>
-          <div
-            class="segmented segmented-control"
-            role="group"
-            [attr.aria-label]="i18n.t('settings.language.label')"
-          >
-            @for (locale of i18n.supportedLocales; track locale) {
-              <button
-                mat-button
-                type="button"
-                [class.active]="i18n.locale() === locale"
-                [disabled]="saving()"
-                (click)="setLocale(locale)"
-              >
-                {{ i18n.languageName(locale) }}
-              </button>
-            }
-          </div>
+      @if (validationError()) {
+        <div class="banner critical" role="alert">{{ validationError() }}</div>
+      }
+      @if (store.saved()) {
+        <div class="banner" role="status" aria-live="polite">
+          {{ i18n.t('translations.policySaved') }}
         </div>
-        @if (workspace.active(); as workspace) {
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.workspace.timezone') }}</strong>
-            </div>
-            <span>{{ workspace.timezone }}</span>
-          </div>
-        }
-      </section>
+      }
 
-      <section class="panel setting-section">
-        <header>
-          <div>
-            <h2>{{ i18n.t('settings.settings.appearance') }}</h2>
-          </div>
-        </header>
-        <div class="setting-row">
-          <strong>{{ i18n.t('settings.settings.appearance') }}</strong>
-          <div class="choice-grid">
-            @for (theme of themes; track theme.value) {
-              <button
-                type="button"
-                [class.active]="appearance.theme() === theme.value"
-                (click)="appearance.setTheme(theme.value)"
+      <div class="form-column" [attr.aria-busy]="store.loading()">
+        @if (store.loading() && !store.settings()) {
+          <div class="skeleton field-skeleton"></div>
+          <div class="skeleton field-skeleton"></div>
+        } @else if (store.settings()) {
+          <form id="locale-policy-form" class="policy-form" (submit)="save($event)" novalidate>
+            <label class="field">
+              <span class="field-label">{{ i18n.t('translations.defaultLocale') }}</span>
+              <mat-select
+                panelClass="crm-select-panel"
+                class="crm-select"
+                [aria-label]="i18n.t('translations.defaultLocale')"
+                [formField]="policyForm.defaultLocale"
               >
-                <app-icon [name]="theme.value === 'dark' ? 'moon' : 'sun'" /><span>{{
-                  i18n.t(theme.key)
-                }}</span>
-              </button>
-            }
-          </div>
-        </div>
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.appearance.density') }}</strong>
-            <small>{{ i18n.t('settings.appearance.densityDescription') }}</small>
-          </div>
-          <div
-            class="segmented segmented-control"
-            role="group"
-            [attr.aria-label]="i18n.t('settings.appearance.density')"
-          >
-            @for (density of densities; track density.value) {
-              <button
-                mat-button
-                type="button"
-                [class.active]="appearance.density() === density.value"
-                (click)="appearance.setDensity(density.value)"
-              >
-                {{ i18n.t(density.key) }}
-              </button>
-            }
-          </div>
-        </div>
-      </section>
+                @for (locale of supported(); track locale) {
+                  <mat-option [value]="locale">{{ i18n.languageName(locale) }}</mat-option>
+                }
+              </mat-select>
+            </label>
 
-      <section class="panel setting-section">
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.settings.security') }}</strong>
-          </div>
-          <a mat-stroked-button routerLink="/settings/security">{{
-            i18n.t('common.action.viewAll')
-          }}</a>
-        </div>
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.settings.newWorkspace') }}</strong>
-          </div>
-          <a mat-stroked-button routerLink="/workspace/new">{{
-            i18n.t('common.action.viewAll')
-          }}</a>
-        </div>
-        @if (permissions.allows('members.read')) {
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.settings.members') }}</strong>
+            <fieldset class="field">
+              <legend class="field-label">{{ i18n.t('translations.supportedLocales') }}</legend>
+              <div class="locale-options">
+                @for (locale of i18n.supportedLocales; track locale) {
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      [checked]="supported().includes(locale)"
+                      [disabled]="!canWrite()"
+                      (change)="toggleLocale(locale, $event)"
+                    />
+                    <span>{{ i18n.languageName(locale) }}</span>
+                  </label>
+                }
+              </div>
+              <small class="hint">{{ i18n.t('translations.supportedLocalesHint') }}</small>
+            </fieldset>
+
+            @if (workspace.active(); as active) {
+              <label class="field">
+                <span class="field-label">{{ i18n.t('settings.workspace.timezone') }}</span>
+                <input class="readonly-input" readonly [value]="active.timezone" />
+              </label>
+            }
+
+            <div class="preview">
+              <small>{{ i18n.t('settings.section.language.preview') }}</small>
+              <strong class="tabular">{{ preview() }}</strong>
             </div>
-            <a mat-stroked-button routerLink="/settings/members">{{
-              i18n.t('common.action.viewAll')
-            }}</a>
-          </div>
+
+            @if (!canWrite()) {
+              <p class="hint">{{ i18n.t('translations.policyPermission') }}</p>
+            }
+          </form>
         }
-        @if (permissions.allows('roles.write')) {
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.settings.roles') }}</strong>
-            </div>
-            <a mat-stroked-button routerLink="/settings/roles">{{
-              i18n.t('common.action.viewAll')
-            }}</a>
-          </div>
-        }
-        @if (permissions.allows('lead_stages.manage')) {
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.settings.leadStages') }}</strong>
-            </div>
-            <a mat-stroked-button routerLink="/settings/lead-stages">{{
-              i18n.t('common.action.viewAll')
-            }}</a>
-          </div>
-        }
-        @if (permissions.allows('deal_stages.manage')) {
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.settings.pipelines') }}</strong>
-            </div>
-            <a mat-stroked-button routerLink="/settings/pipelines">{{
-              i18n.t('common.action.viewAll')
-            }}</a>
-          </div>
-        }
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.settings.customFields') }}</strong>
-          </div>
-          <a mat-stroked-button routerLink="/settings/custom-fields">{{
-            i18n.t('common.action.viewAll')
-          }}</a>
-        </div>
-        @if (permissions.allows('settings.write')) {
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.settings.apiKeys') }}</strong>
-            </div>
-            <a mat-stroked-button routerLink="/settings/api">{{
-              i18n.t('common.action.viewAll')
-            }}</a>
-          </div>
-          <div class="setting-row">
-            <div>
-              <strong>{{ i18n.t('settings.settings.webhooks') }}</strong>
-            </div>
-            <a mat-stroked-button routerLink="/settings/webhooks">{{
-              i18n.t('common.action.viewAll')
-            }}</a>
-          </div>
-        }
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('web.audit.title') }}</strong>
-          </div>
-          <a mat-stroked-button routerLink="/settings/audit">{{
-            i18n.t('common.action.viewAll')
-          }}</a>
-        </div>
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.settings.localization') }}</strong>
-          </div>
-          <a mat-stroked-button routerLink="/settings/localization">{{
-            i18n.t('common.action.viewAll')
-          }}</a>
-        </div>
-        <div class="setting-row">
-          <div>
-            <strong>{{ i18n.t('settings.settings.translations') }}</strong>
-          </div>
-          <a mat-stroked-button routerLink="/settings/translations">{{
-            i18n.t('common.action.viewAll')
-          }}</a>
-        </div>
-      </section>
-    </div>
+      </div>
+
+      <div class="personal">
+        <h3 class="l-section-title">{{ i18n.t('settings.section.language.personal') }}</h3>
+        <app-personal-preferences />
+      </div>
+    </section>
   `,
   styles: `
-    .settings-page {
-      max-width: 58rem;
+    :host {
+      display: block;
     }
-    .setting-section {
-      overflow: hidden;
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
     }
-    .setting-section > header {
-      padding: 1rem 1.15rem;
-      border-bottom: 1px solid var(--border);
+    .form-column,
+    .policy-form {
+      display: flex;
+      max-width: 30rem;
+      flex-direction: column;
+      gap: var(--space-4);
     }
-    .setting-section h2 {
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
       margin: 0;
-      font-size: 1rem;
+      padding: 0;
+      border: 0;
     }
-    .setting-section header p {
-      margin: 0.35rem 0 0;
-      color: var(--text-muted);
-      font-size: 0.82rem;
+    .field-label {
+      padding: 0;
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.25rem;
     }
-    .setting-row {
+    .readonly-input {
+      height: var(--size-control-md);
+      padding-inline: var(--space-3);
+      border: 1px solid var(--color-border-default);
+      border-radius: var(--radius-control);
+      color: var(--color-text-secondary);
+      background: var(--color-bg-sunken);
+      font-size: 0.875rem;
+    }
+    .locale-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-6);
+    }
+    .check {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--size-control-sm);
+      font-size: 0.875rem;
+    }
+    .check input {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      accent-color: var(--color-action-primary);
+    }
+    .hint {
+      margin: 0;
+      color: var(--color-text-secondary);
+      font-size: 0.75rem;
+      line-height: 1rem;
+    }
+    .preview {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      padding: var(--space-4);
+      border-radius: var(--radius-control);
+      background: var(--color-bg-sunken);
+    }
+    .preview small {
+      color: var(--color-text-secondary);
+      font-size: 0.75rem;
+      line-height: 1rem;
+    }
+    .preview strong {
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.25rem;
+    }
+    .banner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 2rem;
-      min-height: 4.5rem;
-      padding: 0.8rem 1.15rem;
-      border-bottom: 1px solid var(--border);
+      gap: var(--space-4);
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-control);
+      color: var(--color-text-primary);
+      background: var(--color-bg-sunken);
+      font-size: 0.875rem;
     }
-    .setting-row:last-child {
-      border: 0;
+    .banner.critical {
+      color: var(--color-text-on-critical);
+      background: var(--color-status-critical);
     }
-    .setting-row strong,
-    .setting-row small {
-      display: block;
+    .banner.critical button {
+      color: inherit !important;
     }
-    .setting-row small {
-      margin-top: 0.25rem;
-      color: var(--text-muted);
+    .field-skeleton {
+      height: 4.5rem;
     }
-    .segmented {
+    .personal {
       display: flex;
-      gap: 0.2rem;
-      padding: 0.2rem;
-      border-radius: 0.55rem;
-      background: var(--surface-subtle);
+      flex-direction: column;
+      margin-block-start: var(--space-4);
     }
-    .segmented .active {
-      color: var(--brand);
-      background: var(--surface-raised);
-    }
-    .choice-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 6rem);
-      gap: 0.5rem;
-    }
-    .choice-grid button {
-      display: grid;
-      place-items: center;
-      gap: 0.4rem;
-      min-height: 4.5rem;
-      border: 1px solid var(--border);
-      border-radius: 0.55rem;
-      color: var(--text-muted);
-      background: var(--surface-raised);
-      cursor: pointer;
-      transition:
-        border-color var(--motion-fast) var(--ease-out),
-        background-color var(--motion-fast) var(--ease-out),
-        color var(--motion-fast) var(--ease-out);
-    }
-    .choice-grid button.active {
-      border-color: var(--brand);
-      color: var(--brand);
-      background: var(--brand-soft);
-    }
-    .settings-message {
-      padding: 0.75rem 1rem;
-      border-radius: 0.55rem;
-      color: var(--brand);
-      background: var(--brand-soft);
-    }
-    .settings-message.error {
-      color: var(--danger);
-      background: var(--danger-surface);
-    }
-    @media (max-width: 650px) {
-      .setting-row {
-        align-items: stretch;
-        flex-direction: column;
-        gap: 0.75rem;
-      }
-      .choice-grid {
-        width: 100%;
-        grid-template-columns: repeat(3, 1fr);
-      }
-      .segmented {
-        align-self: stretch;
-      }
-      .segmented button {
-        flex: 1;
-      }
-    }
-
-    :host {
-      --workspace-surface: var(--color-surface, var(--surface-raised));
-      --workspace-subtle: var(--color-surface-subtle, var(--surface-subtle));
-      --workspace-hover: var(--color-surface-hover, var(--surface-selected));
-      --workspace-border: var(--color-border, var(--border));
-      --workspace-anchor: var(--color-anchor, var(--brand));
-    }
-    .settings-page {
-      max-width: 68rem;
-    }
-    .page-header {
-      margin-bottom: 0.25rem;
-    }
-    .setting-section {
-      padding: 0;
-      border-radius: var(--radius-panel, 0.875rem);
-      background: var(--workspace-surface);
-    }
-    .setting-section > header {
-      min-height: var(--drawer-header-min-height);
-      padding: var(--toolbar-padding) var(--panel-padding);
-      border-color: var(--workspace-border);
-      background: var(--workspace-subtle);
-    }
-    .setting-section h2 {
+    .personal .l-section-title {
+      margin: 0;
       font-size: 1rem;
-      font-weight: 650;
-    }
-    .setting-section header p {
-      max-width: 48rem;
-      line-height: 1.45;
-    }
-    .setting-row {
-      min-height: calc(var(--toolbar-min-height) + 1.25rem);
-      padding: var(--toolbar-padding) var(--panel-padding);
-      border-color: color-mix(in srgb, var(--workspace-border) 72%, transparent);
-    }
-    .setting-row:hover {
-      background: var(--workspace-hover);
-    }
-    .setting-row > div:first-child {
-      min-width: 0;
-    }
-    .setting-row strong {
-      line-height: 1.4;
-    }
-    .segmented {
-      flex-wrap: wrap;
-      border-radius: var(--radius-control, 0.625rem);
-      background: var(--workspace-subtle);
-    }
-    .segmented .active {
-      color: var(--workspace-anchor);
-      background: var(--workspace-surface);
-      box-shadow: 0 1px 2px rgb(18 36 29 / 10%);
-    }
-    .choice-grid {
-      grid-template-columns: repeat(3, minmax(5.5rem, 7rem));
-    }
-    .choice-grid button {
-      min-height: 5rem;
-      padding: 0.75rem;
-      border-color: var(--workspace-border);
-      border-radius: var(--radius-control, 0.625rem);
-      background: var(--workspace-surface);
-      transition:
-        transform 120ms cubic-bezier(0.23, 1, 0.32, 1),
-        border-color 140ms ease;
-    }
-    .choice-grid button.active {
-      border-color: var(--workspace-anchor);
-      color: var(--workspace-anchor);
-      background: var(--color-signal-soft, var(--brand-soft));
-    }
-    .settings-message {
-      padding: 0.875rem 1rem;
-      border: 1px solid color-mix(in srgb, var(--workspace-anchor) 30%, var(--workspace-border));
-      border-radius: var(--radius-control, 0.625rem);
-    }
-    @media (max-width: 650px) {
-      .setting-section > header,
-      .setting-row {
-        padding-inline: 1rem;
-      }
-      .setting-row {
-        gap: 1rem;
-      }
-      .setting-row > a,
-      .setting-row > .segmented,
-      .setting-row > .choice-grid {
-        width: 100%;
-      }
-      .setting-row > a {
-        justify-content: center;
-      }
-      .choice-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-    }
-    @media (max-width: 420px) {
-      .choice-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .choice-grid button {
-        transition: none;
-      }
-      .choice-grid button:active {
-        transform: none;
-      }
-    }
-    @media (forced-colors: active) {
-      .segmented .active,
-      .choice-grid button.active {
-        border: 1px solid CanvasText;
-      }
+      font-weight: 600;
+      line-height: 1.5rem;
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SettingsPage {
-  readonly auth = inject(AuthStore);
+export class SettingsPage implements OnInit {
+  readonly store = inject(LocalizationSettingsStore);
   readonly i18n = inject(I18nService);
-  readonly appearance = inject(AppearanceStore);
   readonly permissions = inject(Permissions);
   readonly workspace = inject(WorkspaceStore);
-  readonly saving = signal(false);
-  readonly message = signal<string | null>(null);
-  readonly messageError = signal(false);
-  readonly themes: readonly { value: ThemePreference; key: AppMessageKey }[] = [
-    { value: 'light', key: 'settings.appearance.light' },
-    { value: 'dark', key: 'settings.appearance.dark' },
-    { value: 'system', key: 'settings.appearance.system' },
-  ];
-  readonly densities: readonly { value: DensityPreference; key: AppMessageKey }[] = [
-    { value: 'comfortable', key: 'settings.appearance.comfortable' },
-    { value: 'compact', key: 'settings.appearance.compact' },
-  ];
-  readonly workspaceLocale = () => {
-    const locale = this.workspace.active()?.defaultLocale;
-    return this.i18n.languageName(locale ?? 'en');
-  };
-  async setLocale(locale: SupportedLocale): Promise<void> {
-    this.saving.set(true);
-    this.message.set(null);
-    try {
-      await this.auth.updateLocale(locale);
-      this.messageError.set(false);
-      this.message.set(this.i18n.t('settings.language.saved'));
-    } catch (error) {
-      this.messageError.set(true);
-      this.message.set(this.i18n.problem(error instanceof Error ? error.message : 'network'));
-    } finally {
-      this.saving.set(false);
+  readonly supported = signal<readonly SupportedLocale[]>([]);
+  readonly validationError = signal<string | null>(null);
+  readonly policyModel = signal<{ defaultLocale: SupportedLocale }>({
+    defaultLocale: this.i18n.supportedLocales[0],
+  });
+  readonly policyForm = form(this.policyModel, (schema) => {
+    required(schema.defaultLocale);
+    disabled(schema.defaultLocale, { when: () => !this.canWrite() });
+  });
+  readonly preview = computed(() => {
+    const locale = this.i18n.locale();
+    const amount = new Intl.NumberFormat(locale).format(previewAmount);
+    const moment = this.i18n.date(new Date().toISOString(), {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: this.workspace.active()?.timezone,
+    });
+    return `${amount}, ${moment}`;
+  });
+
+  private readonly auth = inject(AuthStore);
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  canWrite(): boolean {
+    return this.permissions.allows('settings.write');
+  }
+
+  async load(): Promise<void> {
+    const settings = await this.store.load();
+    if (!settings) return;
+    const supported = settings.supportedLocales
+      .map((locale) => this.i18n.supportedLocale(locale))
+      .filter((locale): locale is SupportedLocale => locale !== null);
+    const defaultLocale = this.i18n.supportedLocale(settings.defaultLocale);
+    this.supported.set(supported);
+    this.policyModel.set({ defaultLocale: defaultLocale ?? supported[0] ?? 'en' });
+    this.validationError.set(null);
+  }
+
+  toggleLocale(locale: SupportedLocale, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.supported.update((current) =>
+      checked
+        ? [...new Set([...current, locale])]
+        : current.filter((candidate) => candidate !== locale),
+    );
+    if (!this.supported().includes(this.policyModel().defaultLocale) && this.supported()[0]) {
+      this.policyModel.set({ defaultLocale: this.supported()[0] });
     }
+  }
+
+  async save(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    this.validationError.set(null);
+    const supported = this.supported();
+    const defaultLocale = this.policyModel().defaultLocale;
+    if (supported.length === 0) {
+      this.validationError.set(this.i18n.t('translations.atLeastOneLocale'));
+      return;
+    }
+    if (!supported.includes(defaultLocale)) {
+      this.validationError.set(this.i18n.t('translations.defaultMustBeSupported'));
+      return;
+    }
+    const updated = await this.store.save(defaultLocale, supported);
+    if (!updated) return;
+    const workspaceId = this.workspace.id();
+    await this.auth.refreshSession();
+    if (workspaceId) await this.workspace.select(workspaceId);
   }
 }

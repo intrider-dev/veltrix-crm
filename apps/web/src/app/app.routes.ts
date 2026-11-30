@@ -172,83 +172,95 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'settings/profile',
+        resolve: { translations: i18nNamespaces(['settings', 'identity', 'members']) },
+        loadComponent: () =>
+          import('./features/settings/profile.page').then((module) => module.ProfilePage),
+      },
+      {
         path: 'settings',
         resolve: { translations: i18nNamespaces(['settings']) },
         loadComponent: () =>
-          import('./features/settings/settings.page').then((module) => module.SettingsPage),
-      },
-      {
-        path: 'settings/security',
-        resolve: { translations: i18nNamespaces(['identity']) },
-        loadComponent: () =>
-          import('./features/security/security.page').then((module) => module.SecurityPage),
-      },
-      {
-        path: 'settings/members',
-        resolve: { translations: i18nNamespaces(['members']) },
-        loadComponent: () =>
-          import('./features/members/members.page').then((module) => module.MembersPage),
-      },
-      {
-        path: 'settings/roles',
-        resolve: { translations: i18nNamespaces(['members', 'roles']) },
-        loadComponent: () =>
-          import('./features/roles/roles.page').then((module) => module.RolesPage),
-      },
-      {
-        path: 'settings/lead-stages',
-        resolve: { translations: i18nNamespaces(['leadStages']) },
-        loadComponent: () =>
-          import('./features/lead-stages/lead-stages.page').then((module) => module.LeadStagesPage),
-      },
-      {
-        path: 'settings/pipelines',
-        resolve: { translations: i18nNamespaces(['pipelines']) },
-        loadComponent: () =>
-          import('./features/pipeline-settings/pipeline-settings.page').then(
-            (module) => module.PipelineSettingsPage,
+          import('./features/settings/settings-layout.component').then(
+            (module) => module.SettingsLayoutComponent,
           ),
-      },
-      {
-        path: 'settings/custom-fields',
-        resolve: { translations: i18nNamespaces(['customFields']) },
-        loadComponent: () =>
-          import('./features/custom-fields/custom-fields.page').then(
-            (module) => module.CustomFieldsPage,
-          ),
-      },
-      {
-        path: 'settings/api',
-        resolve: { translations: i18nNamespaces(['integrations']) },
-        loadComponent: () =>
-          import('./features/api-keys/api-keys.page').then((module) => module.ApiKeysPage),
-      },
-      {
-        path: 'settings/webhooks',
-        resolve: { translations: i18nNamespaces(['integrations']) },
-        loadComponent: () =>
-          import('./features/webhooks/webhooks.page').then((module) => module.WebhooksPage),
-      },
-      {
-        path: 'settings/audit',
-        loadComponent: () =>
-          import('./features/audit/audit.page').then((module) => module.AuditPage),
-      },
-      {
-        path: 'settings/localization',
-        resolve: { translations: i18nNamespaces(['translations']) },
-        loadComponent: () =>
-          import('./features/translations/workspace-localization.page').then(
-            (module) => module.WorkspaceLocalizationPage,
-          ),
-      },
-      {
-        path: 'settings/translations',
-        resolve: { translations: i18nNamespaces(['translations']) },
-        loadComponent: () =>
-          import('./features/translations/translations.page').then(
-            (module) => module.TranslationsPage,
-          ),
+        children: [
+          {
+            path: '',
+            pathMatch: 'full',
+            resolve: { translations: i18nNamespaces(['translations']) },
+            loadComponent: () =>
+              import('./features/settings/settings.page').then((module) => module.SettingsPage),
+          },
+          {
+            path: 'security',
+            resolve: { translations: i18nNamespaces(['identity']) },
+            loadComponent: () =>
+              import('./features/security/security.page').then((module) => module.SecurityPage),
+          },
+          {
+            path: 'members',
+            resolve: { translations: i18nNamespaces(['members']) },
+            loadComponent: () =>
+              import('./features/members/members.page').then((module) => module.MembersPage),
+          },
+          {
+            path: 'roles',
+            resolve: { translations: i18nNamespaces(['members', 'roles']) },
+            loadComponent: () =>
+              import('./features/roles/roles.page').then((module) => module.RolesPage),
+          },
+          {
+            path: 'lead-stages',
+            resolve: { translations: i18nNamespaces(['leadStages']) },
+            loadComponent: () =>
+              import('./features/lead-stages/lead-stages.page').then(
+                (module) => module.LeadStagesPage,
+              ),
+          },
+          {
+            path: 'pipelines',
+            resolve: { translations: i18nNamespaces(['pipelines']) },
+            loadComponent: () =>
+              import('./features/pipeline-settings/pipeline-settings.page').then(
+                (module) => module.PipelineSettingsPage,
+              ),
+          },
+          {
+            path: 'custom-fields',
+            resolve: { translations: i18nNamespaces(['customFields']) },
+            loadComponent: () =>
+              import('./features/custom-fields/custom-fields.page').then(
+                (module) => module.CustomFieldsPage,
+              ),
+          },
+          {
+            path: 'api',
+            resolve: { translations: i18nNamespaces(['integrations']) },
+            loadComponent: () =>
+              import('./features/api-keys/api-keys.page').then((module) => module.ApiKeysPage),
+          },
+          {
+            path: 'webhooks',
+            resolve: { translations: i18nNamespaces(['integrations']) },
+            loadComponent: () =>
+              import('./features/webhooks/webhooks.page').then((module) => module.WebhooksPage),
+          },
+          {
+            path: 'audit',
+            loadComponent: () =>
+              import('./features/audit/audit.page').then((module) => module.AuditPage),
+          },
+          { path: 'localization', redirectTo: '/settings' },
+          {
+            path: 'translations',
+            resolve: { translations: i18nNamespaces(['translations']) },
+            loadComponent: () =>
+              import('./features/translations/translations.page').then(
+                (module) => module.TranslationsPage,
+              ),
+          },
+        ],
       },
       { path: '**', redirectTo: 'dashboard' },
     ],

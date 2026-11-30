@@ -22,5 +22,6 @@
   "subtitle": "Configure deal pipelines, ordered stages, probabilities, and forecast categories.",
   "title": "Deal pipelines and stages",
   "translatePipelines": "Translate pipeline names",
-  "translateStages": "Translate stage names"
+  "translateStages": "Translate stage names",
+  "forecast.closed": "Closed"
 }
