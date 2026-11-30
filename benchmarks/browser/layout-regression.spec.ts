@@ -85,70 +85,40 @@ for (const route of ["/contacts", "/companies"] as const) {
     await page.goto(route);
     await waitForAppReady(page);
 
-    const toolbar = page.locator(".filter-toolbar");
+    const toolbar = page.locator(".l-toolbar");
     await expect(toolbar).toBeVisible();
     await expectChildrenContainedAndSeparated(toolbar);
+    await expect(toolbar.locator(".c-search-field input")).toBeVisible();
 
-    const search =
-      route === "/companies"
-        ? page.locator(".header-search input")
-        : toolbar.locator('input[type="search"]');
-    await expect(search).toBeVisible();
-    await expect(toolbar.locator(".filter-search button")).toHaveCount(0);
-
-    const select = toolbar.locator("mat-select").first();
-    const selectBox = await select.boundingBox();
-    const arrowBox = await select.locator("svg").boundingBox();
-    expect(selectBox).not.toBeNull();
-    expect(arrowBox).not.toBeNull();
+    const segmented = toolbar.locator(".c-segment");
+    const selectedTab = segmented.locator("button.selected");
+    const segmentedBox = await segmented.boundingBox();
+    const selectedTabBox = await selectedTab.boundingBox();
+    expect(segmentedBox).not.toBeNull();
+    expect(selectedTabBox).not.toBeNull();
     expect(
-      (selectBox?.x ?? 0) +
-        (selectBox?.width ?? 0) -
-        ((arrowBox?.x ?? 0) + (arrowBox?.width ?? 0)),
-    ).toBeGreaterThanOrEqual(8);
+      Math.abs(
+        (segmentedBox?.y ?? 0) +
+          (segmentedBox?.height ?? 0) / 2 -
+          ((selectedTabBox?.y ?? 0) + (selectedTabBox?.height ?? 0) / 2),
+      ),
+    ).toBeLessThanOrEqual(2);
 
-    const segmented =
-      route === "/contacts"
-        ? page.locator(".contacts-content .segmented-control")
-        : toolbar.locator(".segmented-control");
-    const radius = await segmented.evaluate((element) =>
-      Number.parseFloat(getComputedStyle(element).borderRadius),
-    );
-    expect(radius).toBeGreaterThanOrEqual(6);
-
-    if (route === "/companies") {
-      const selectedTab = segmented.locator("button.selected");
-      const segmentedBox = await segmented.boundingBox();
-      const selectedTabBox = await selectedTab.boundingBox();
-      expect(segmentedBox).not.toBeNull();
-      expect(selectedTabBox).not.toBeNull();
-      expect(
-        Math.abs(
-          (segmentedBox?.y ?? 0) +
-            (segmentedBox?.height ?? 0) / 2 -
-            ((selectedTabBox?.y ?? 0) + (selectedTabBox?.height ?? 0) / 2),
-        ),
-      ).toBeLessThanOrEqual(2);
-      expect(
-        (segmentedBox?.height ?? 0) - (selectedTabBox?.height ?? 0),
-      ).toBeLessThanOrEqual(8);
-
-      const add = page.getByRole("button", {
-        name: "Add company",
-        exact: true,
-      });
-      const buttonBox = await add.boundingBox();
-      const iconBox = await add.locator("app-icon").boundingBox();
-      expect(buttonBox).not.toBeNull();
-      expect(iconBox).not.toBeNull();
-      expect(
-        Math.abs(
-          (buttonBox?.y ?? 0) +
-            (buttonBox?.height ?? 0) / 2 -
-            ((iconBox?.y ?? 0) + (iconBox?.height ?? 0) / 2),
-        ),
-      ).toBeLessThanOrEqual(3);
-    }
+    const add = page.getByRole("button", {
+      name: route === "/companies" ? "Add company" : "Add contact",
+      exact: true,
+    });
+    const buttonBox = await add.boundingBox();
+    const iconBox = await add.locator("app-icon").boundingBox();
+    expect(buttonBox).not.toBeNull();
+    expect(iconBox).not.toBeNull();
+    expect(
+      Math.abs(
+        (buttonBox?.y ?? 0) +
+          (buttonBox?.height ?? 0) / 2 -
+          ((iconBox?.y ?? 0) + (iconBox?.height ?? 0) / 2),
+      ),
+    ).toBeLessThanOrEqual(3);
     assertNoBrowserErrors();
   });
 }

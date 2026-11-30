@@ -1,0 +1,352 @@
+<div class="l-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('common.nav.companies') }}</h1>
+      <p>{{ summary() }}</p>
+    </div>
+    <div class="l-page-actions">
+      @if (permissions.allows('records.create')) {
+        <button class="add-company" mat-flat-button type="button" (click)="openCreate()">
+          <app-icon name="add" />{{ i18n.t('companies.actions.add') }}
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="l-toolbar">
+    @if (store.mode() === 'companies') {
+      <button type="button" class="c-button" [matMenuTriggerFor]="statusMenu">
+        <app-icon name="filter" />{{ statusLabel() }}
+      </button>
+      <mat-menu #statusMenu="matMenu">
+        @for (option of statusOptions; track option.value) {
+          <button
+            mat-menu-item
+            type="button"
+            role="menuitemradio"
+            [attr.aria-checked]="store.status() === option.value"
+            (click)="statusChanged(option.value)"
+          >
+            {{ i18n.t(option.label) }}
+            @if (store.status() === option.value) {
+              <app-icon class="menu-check" name="check" />
+            }
+          </button>
+        }
+      </mat-menu>
+      <button type="button" class="c-button saved-view-select" [matMenuTriggerFor]="viewsMenu">
+        <app-icon name="bookmark" />{{ savedViewLabel() }}
+      </button>
+      <mat-menu #viewsMenu="matMenu">
+        <button
+          mat-menu-item
+          type="button"
+          role="menuitemradio"
+          [attr.aria-checked]="!selectedView()"
+          (click)="savedViewChanged('')"
+        >
+          {{ i18n.t('companies.savedViews.current') }}
+          @if (!selectedView()) {
+            <app-icon class="menu-check" name="check" />
+          }
+        </button>
+        @for (view of store.savedViews(); track view.id) {
+          <button
+            mat-menu-item
+            type="button"
+            role="menuitemradio"
+            [attr.aria-checked]="selectedView()?.id === view.id"
+            (click)="savedViewChanged(view.id)"
+          >
+            {{ view.name }}
+            @if (selectedView()?.id === view.id) {
+              <app-icon class="menu-check" name="check" />
+            }
+          </button>
+        }
+        @if (permissions.allows('records.update')) {
+          <button mat-menu-item type="button" (click)="openSaveView()">
+            <app-icon name="add" />{{ i18n.t('companies.savedViews.save') }}
+          </button>
+          @if (selectedView()) {
+            <button mat-menu-item type="button" (click)="deleteSelectedView()">
+              <app-icon name="trash" />{{ i18n.t('companies.savedViews.delete') }}
+            </button>
+          }
+        }
+      </mat-menu>
+    }
+    <div class="c-segment" role="group" [attr.aria-label]="i18n.t('common.nav.companies')">
+      <button
+        type="button"
+        [class.selected]="store.mode() === 'companies'"
+        [attr.aria-pressed]="store.mode() === 'companies'"
+        (click)="store.setMode('companies')"
+      >
+        {{ i18n.t('companies.actions.activeList') }}
+      </button>
+      <button
+        type="button"
+        [class.selected]="store.mode() === 'trash'"
+        [attr.aria-pressed]="store.mode() === 'trash'"
+        (click)="store.setMode('trash')"
+      >
+        {{ i18n.t('companies.actions.trashList') }}
+      </button>
+    </div>
+    <span class="l-toolbar-spacer"></span>
+    <label class="c-search-field">
+      <app-icon name="search" />
+      <span class="visually-hidden">{{ i18n.t('companies.filters.search') }}</span>
+      <input
+        type="search"
+        [placeholder]="i18n.t('companies.filters.search')"
+        [value]="store.query()"
+        (input)="searchChanged($event)"
+      />
+    </label>
+  </div>
+
+  @if (saveViewOpen()) {
+    <form
+      class="list-notice saved-view-form"
+      [attr.aria-label]="i18n.t('companies.savedViews.save')"
+      (submit)="saveCurrentView($event)"
+    >
+      <label class="c-search-field">
+        <span class="visually-hidden">{{ i18n.t('companies.savedViews.name') }}</span>
+        <input
+          cdkFocusInitial
+          type="text"
+          [placeholder]="i18n.t('companies.savedViews.name')"
+          [formField]="viewForm.name"
+        />
+      </label>
+      <div>
+        <button type="button" class="c-button" (click)="closeSaveView()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button
+          type="submit"
+          class="c-button c-button-primary"
+          [disabled]="store.operationPending()"
+        >
+          {{ i18n.t('common.action.save') }}
+        </button>
+      </div>
+    </form>
+  }
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.load(true)" />
+  }
+  @if (store.operationError()) {
+    <div class="list-notice critical" role="alert">{{ operationErrorMessage() }}</div>
+  }
+
+  <section class="c-table company-list" [attr.aria-busy]="store.loading()">
+    @if (store.loading() && visibleCount() === 0) {
+      <div class="list-skeleton">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+    } @else if (store.mode() === 'companies') {
+      @if (store.companies().length === 0) {
+        <div class="table-empty">
+          <p>{{ i18n.t('companies.empty.active') }}</p>
+        </div>
+      } @else {
+        <div role="table" [attr.aria-label]="i18n.t('common.nav.companies')">
+          <div class="c-table-head" role="row">
+            <span role="columnheader">{{ i18n.t('companies.columns.company') }}</span>
+            <span role="columnheader" class="col-industry">{{
+              i18n.t('companies.columns.industry')
+            }}</span>
+            <span role="columnheader" class="col-city">{{ i18n.t('companies.columns.city') }}</span>
+            <span role="columnheader" class="col-status">{{ i18n.t('common.field.status') }}</span>
+            <span role="columnheader" class="col-owner">{{ i18n.t('common.field.owner') }}</span>
+            <span role="columnheader" class="c-cell-end col-created">{{
+              i18n.t('companies.columns.created')
+            }}</span>
+          </div>
+          @for (company of store.companies(); track company.id) {
+            <div class="c-table-row interactive company-row" role="row">
+              <span role="cell" class="c-cell-stack">
+                <a class="row-link" [routerLink]="['/companies', company.id]">{{ company.name }}</a>
+                <span>{{ company.domain || '—' }}</span>
+              </span>
+              <span role="cell" class="ellipsis col-industry">{{ company.industry || '—' }}</span>
+              <span role="cell" class="ellipsis col-city">{{ city(company) }}</span>
+              <span
+                role="cell"
+                class="col-status"
+                [class.text-secondary]="company.status !== 'active'"
+                >{{ i18n.t(statusKey(company.status)) }}</span
+              >
+              <span role="cell" class="owner-cell col-owner">
+                @if (members.name(company.ownerId); as owner) {
+                  <span class="c-avatar" aria-hidden="true">{{ members.initials(owner) }}</span>
+                  <span class="ellipsis">{{ owner }}</span>
+                } @else {
+                  —
+                }
+              </span>
+              <span role="cell" class="c-cell-end col-created tabular">
+                <time [attr.datetime]="company.createdAt">{{ dateLabel(company.createdAt) }}</time>
+              </span>
+            </div>
+          }
+        </div>
+      }
+    } @else {
+      @if (store.trash().length === 0) {
+        <div class="table-empty">
+          <p>{{ i18n.t('companies.empty.trash') }}</p>
+        </div>
+      } @else {
+        <div role="table" [attr.aria-label]="i18n.t('companies.actions.trashList')">
+          <div class="c-table-head trash-head" role="row">
+            <span role="columnheader">{{ i18n.t('companies.columns.company') }}</span>
+            <span role="columnheader">{{ i18n.t('companies.trash.deletedAt') }}</span>
+            <span role="columnheader"
+              ><span class="visually-hidden">{{ i18n.t('companies.trash.restore') }}</span></span
+            >
+          </div>
+          @for (company of store.trash(); track company.id) {
+            <div class="c-table-row trash-row" role="row">
+              <span role="cell" class="c-cell-stack">
+                <span>{{ company.displayName }}</span>
+                <span>{{ company.domain || '—' }}</span>
+              </span>
+              <span role="cell" class="tabular">
+                <time [attr.datetime]="company.deletedAt">{{ i18n.date(company.deletedAt) }}</time>
+              </span>
+              <span role="cell" class="c-cell-end">
+                @if (permissions.allows('records.update')) {
+                  <button
+                    type="button"
+                    class="c-button c-button-sm"
+                    [disabled]="store.operationPending()"
+                    (click)="store.restore(company)"
+                  >
+                    {{ i18n.t('companies.trash.restore') }}
+                  </button>
+                }
+              </span>
+            </div>
+          }
+        </div>
+      }
+    }
+  </section>
+  @if (store.mode() === 'companies' ? store.nextCursor() : store.trashNextCursor()) {
+    <button
+      type="button"
+      class="c-button load-more-page"
+      [disabled]="store.loading()"
+      (click)="store.load(false)"
+    >
+      {{
+        i18n.t(
+          store.mode() === 'companies' ? 'companies.list.loadMore' : 'companies.trash.loadMore'
+        )
+      }}
+    </button>
+  }
+</div>
+
+@if (createOpen()) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeCreate()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="new-company-title"
+  >
+    <header>
+      <h2 id="new-company-title">{{ i18n.t('web.company.createTitle') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeCreate()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <form class="entity-create-form" (submit)="create($event)" novalidate>
+      <div class="entity-create-body">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('common.field.name') }}</mat-label>
+          <input
+            matInput
+            [formField]="companyForm.name"
+            [attr.aria-invalid]="createAttempted() && companyForm.name().invalid()"
+            [attr.aria-describedby]="
+              createAttempted() && companyForm.name().invalid() ? 'company-name-error' : null
+            "
+          />
+        </mat-form-field>
+        @if (createAttempted() && companyForm.name().invalid()) {
+          <p class="field-error" id="company-name-error" role="alert">
+            {{ i18n.t('common.validation.name') }}
+          </p>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('web.company.domain') }}</mat-label>
+          <input
+            matInput
+            inputmode="url"
+            [formField]="companyForm.domain"
+            [attr.aria-invalid]="createAttempted() && companyForm.domain().invalid()"
+            [attr.aria-describedby]="
+              createAttempted() && companyForm.domain().invalid() ? 'company-domain-error' : null
+            "
+          />
+        </mat-form-field>
+        @if (createAttempted() && companyForm.domain().invalid()) {
+          <p class="field-error" id="company-domain-error" role="alert">
+            {{ i18n.t('companies.validation.domainLength') }}
+          </p>
+        }
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('web.company.industry') }}</mat-label>
+          <input
+            matInput
+            [formField]="companyForm.industry"
+            [attr.aria-invalid]="createAttempted() && companyForm.industry().invalid()"
+            [attr.aria-describedby]="
+              createAttempted() && companyForm.industry().invalid()
+                ? 'company-industry-error'
+                : null
+            "
+          />
+        </mat-form-field>
+        @if (createAttempted() && companyForm.industry().invalid()) {
+          <p class="field-error" id="company-industry-error" role="alert">
+            {{ i18n.t('companies.validation.industryLength') }}
+          </p>
+        }
+        @if (createError()) {
+          <p class="field-error" role="alert">{{ createError() }}</p>
+        }
+      </div>
+      <footer class="entity-create-actions">
+        <button mat-button type="button" (click)="closeCreate()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button mat-flat-button type="submit" [disabled]="store.creating()">
+          {{ i18n.t(store.creating() ? 'web.form.saving' : 'common.action.create') }}
+        </button>
+      </footer>
+    </form>
+  </aside>
+}

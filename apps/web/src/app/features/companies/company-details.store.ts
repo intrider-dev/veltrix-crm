@@ -5,7 +5,9 @@ import type {
   Activity,
   Company,
   CompanyRecord,
+  ContactDetails,
   CreateActivity,
+  CreateContact,
   DuplicateCandidate,
   UpdateCompany,
 } from '../../core/api/api.types';
@@ -77,6 +79,12 @@ export class CompanyDetailsStore {
       this.activityError.set(error);
       throw error;
     }
+  }
+
+  async createContact(body: CreateContact): Promise<ContactDetails> {
+    const workspaceId = this.requiredWorkspace();
+    const company = this.requiredCompany();
+    return this.api.createContact(workspaceId, { ...body, companyId: company.id });
   }
 
   async deleteCompany(companyId: string): Promise<void> {

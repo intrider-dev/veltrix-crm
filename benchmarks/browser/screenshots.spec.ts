@@ -26,8 +26,8 @@ test("captures real application portfolio views", async ({
     await expect(firstGridDataRow(page)).toBeVisible();
   });
   await capture(page, testInfo, "leads-workspace", "/leads", async () => {
-    await expect(page.locator(".stage-overview")).toBeVisible();
-    await expect(page.locator(".filter-panel")).toBeVisible();
+    await expect(page.locator(".l-toolbar")).toBeVisible();
+    await expect(page.locator(".lead-table")).toBeVisible();
   });
   await capture(page, testInfo, "deal-pipeline", "/deals", async () => {
     await expect(page.locator(".deal-card").first()).toBeVisible();
@@ -57,14 +57,12 @@ test("captures real application portfolio views", async ({
   await firstContact.click();
   await expect(page).toHaveURL(/\/contacts\/[0-9a-f-]+$/);
   await waitForAppReady(page);
-  await expect(
-    page.getByRole("heading", { name: "Activity timeline" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Feed/ })).toBeVisible();
   await captureCurrent(page, testInfo, "contact-details-timeline");
 
   await page.goto("/companies");
   await waitForAppReady(page);
-  const firstCompany = page.locator(".company-list > a").first();
+  const firstCompany = page.locator(".company-list a.row-link").first();
   await expect(
     firstCompany,
     "the deterministic seed must contain a company",
@@ -73,9 +71,7 @@ test("captures real application portfolio views", async ({
   await firstCompany.click();
   await expect(page).toHaveURL(/\/companies\/[0-9a-f-]+$/);
   await waitForAppReady(page);
-  await expect(
-    page.getByRole("heading", { name: "Activity timeline" }),
-  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Feed/ })).toBeVisible();
   await captureCurrent(page, testInfo, "company-details-timeline");
 
   await page.goto("/settings");

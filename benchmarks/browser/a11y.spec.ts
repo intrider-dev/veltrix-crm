@@ -77,7 +77,7 @@ test("seeded contact, company, and deal details have no WCAG 2.2 A/AA violations
 
   await page.goto("/companies");
   await waitForAppReady(page);
-  const company = page.locator(".company-list > a").first();
+  const company = page.locator(".company-list a.row-link").first();
   await expect(
     company,
     "the deterministic seed must contain a company",
