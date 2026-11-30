@@ -1,0 +1,287 @@
+:host {
+  display: contents;
+}
+
+.c-deal-sheet {
+  position: fixed;
+  z-index: 40;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  width: min(var(--size-sheet), 100vw);
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-overlay);
+  outline: none;
+  transform: translateX(0);
+  transition: transform var(--duration-sheet) var(--ease-sheet);
+
+  @starting-style {
+    transform: translateX(100%);
+  }
+}
+
+.mobile-scrim {
+  display: none;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  > app-icon {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    flex: 0 0 auto;
+  }
+  .company {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    color: var(--color-text-primary);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  background: transparent;
+  cursor: pointer;
+
+  // Visual 32, hit area 40.
+  &::before {
+    position: absolute;
+    inset: calc(var(--space-1) * -1);
+    content: '';
+  }
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+  }
+}
+@media (hover: hover) {
+  .icon-button:hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+.sheet-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  h2,
+  p {
+    margin: 0;
+  }
+  .amount {
+    overflow-wrap: anywhere;
+  }
+}
+
+.stage-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  .steps {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .step {
+    height: var(--space-2);
+    flex: 1;
+    border-radius: var(--radius-2xs);
+    background: var(--color-data-track);
+
+    &.done {
+      background: var(--color-text-primary);
+    }
+    &.current {
+      background: var(--color-brand-signal);
+    }
+  }
+  .stage-line {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin: 0;
+  }
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+
+  div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  dt {
+    color: var(--color-text-secondary);
+  }
+  dd {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  a {
+    color: inherit;
+  }
+}
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+
+  h3 {
+    margin: 0;
+    padding-block-end: var(--space-2);
+  }
+  ol {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    gap: var(--space-4);
+    padding-block: var(--space-2);
+    border-block-start: 1px solid var(--color-border-subtle);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+
+    time {
+      width: 4rem;
+      flex: 0 0 auto;
+      color: var(--color-text-secondary);
+    }
+  }
+  &.history li:not(.current) {
+    color: var(--color-text-secondary);
+  }
+  li.current {
+    font-weight: 500;
+  }
+  .skeleton.line {
+    height: var(--space-5);
+    margin-block: var(--space-2);
+  }
+  p {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+
+.next-task {
+  gap: var(--space-2);
+
+  h3 {
+    padding: 0;
+  }
+  .task {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    cursor: pointer;
+  }
+  input {
+    width: var(--space-5);
+    height: var(--space-5);
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--color-text-primary);
+  }
+}
+
+.sheet-actions {
+  display: flex;
+  gap: var(--space-2);
+
+  > * {
+    flex: 1;
+  }
+  .next-stage {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  // On a phone the sheet covers the list, so the list behind it is dimmed.
+  .mobile-scrim {
+    position: fixed;
+    z-index: 39;
+    inset: 0;
+    display: block;
+    background: var(--color-overlay-scrim);
+  }
+  .c-deal-sheet {
+    inset-block: auto 0;
+    width: 100vw;
+    max-height: 88dvh;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    padding-block-end: calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-inline-start: 0;
+    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+    transform: translateY(0);
+
+    @starting-style {
+      transform: translateY(100%);
+    }
+  }
+  .sheet-actions {
+    flex-wrap: wrap;
+
+    .next-stage {
+      display: inline-flex;
+    }
+    .open-record {
+      flex-basis: 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-deal-sheet {
+    transition: none;
+  }
+}

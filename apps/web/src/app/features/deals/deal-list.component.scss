@@ -1,0 +1,339 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.deal-list {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 56rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.col-check {
+  width: 3.25rem;
+}
+.col-stage {
+  width: 11.5rem;
+}
+.col-amount {
+  width: 9.5rem;
+}
+.col-owner {
+  width: 12.5rem;
+}
+.col-close {
+  width: 9rem;
+}
+.col-more {
+  width: 4rem;
+}
+
+th,
+td {
+  padding-block: var(--space-3);
+  padding-inline: var(--space-4) 0;
+  text-align: start;
+  vertical-align: middle;
+}
+th:last-child,
+td:last-child {
+  padding-inline-end: var(--space-4);
+}
+
+thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border-strong);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-raised);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  white-space: nowrap;
+
+  &[aria-sort='ascending'],
+  &[aria-sort='descending'] {
+    color: var(--color-text-primary);
+  }
+}
+.end {
+  text-align: end;
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+
+  app-icon {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+}
+
+input[type='checkbox'] {
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: 0;
+  accent-color: var(--color-text-primary);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+tbody tr {
+  border-block-end: 1px solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  cursor: pointer;
+  transition: background-color var(--duration-hover) ease;
+
+  &.selected {
+    color: var(--color-text-on-inverse);
+    background: var(--color-bg-inverse);
+
+    .sub,
+    .close time {
+      color: var(--color-text-on-inverse);
+    }
+    .steps span {
+      background: var(--color-text-tertiary);
+    }
+    .steps .done {
+      background: var(--color-text-on-inverse);
+    }
+    .steps .current {
+      background: var(--color-brand-signal);
+    }
+    input[type='checkbox'] {
+      accent-color: var(--color-bg-surface);
+    }
+    .icon-button {
+      color: var(--color-text-on-inverse);
+    }
+  }
+}
+@media (hover: hover) {
+  tbody tr:not(.selected):hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+.stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+
+  > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.deal-link {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+.sub {
+  color: var(--color-text-secondary);
+}
+
+.stage-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.steps {
+  display: flex;
+  gap: var(--space-0-5);
+
+  span {
+    height: var(--space-1);
+    flex: 1;
+    background: var(--color-data-track);
+  }
+  .done {
+    background: var(--color-text-primary);
+  }
+  .current {
+    background: var(--color-brand-signal);
+  }
+}
+
+.t-numeric-md {
+  white-space: nowrap;
+}
+
+.owner {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.close {
+  font-weight: 500;
+  white-space: nowrap;
+
+  time {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  app-icon {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+}
+tr.overdue:not(.selected) .close time {
+  color: var(--color-text-critical);
+}
+
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  background: transparent;
+  cursor: pointer;
+
+  &::before {
+    position: absolute;
+    inset: calc(var(--space-1) * -1);
+    content: '';
+  }
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+  }
+}
+
+.table-empty {
+  padding: var(--space-8) var(--space-4);
+  color: var(--color-text-tertiary);
+  text-align: center;
+  cursor: default;
+}
+
+.load-more {
+  margin-block-start: var(--space-4);
+}
+
+// Floating bulk actions, inverse, centred on the workspace and stuck to the bottom.
+.bulk-bar {
+  position: sticky;
+  z-index: 30;
+  inset-block-end: var(--space-6);
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--space-6) auto 0;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  overflow-x: auto;
+  border-radius: var(--radius-overlay);
+  color: var(--color-text-on-inverse);
+  background: var(--color-bg-inverse);
+  box-shadow: var(--shadow-overlay);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  animation: bulk-in var(--duration-menu) ease-out;
+
+  .count {
+    font-weight: 500;
+  }
+  .divider {
+    width: 1px;
+    height: var(--space-5);
+    margin-inline: var(--space-2) 0;
+    background: var(--color-text-tertiary);
+  }
+  .action,
+  .clear {
+    display: inline-flex;
+    height: var(--size-control-sm);
+    align-items: center;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-control);
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+  .danger {
+    color: var(--color-status-critical);
+  }
+  .clear {
+    width: var(--size-control-sm);
+    justify-content: center;
+    padding: 0;
+
+    app-icon {
+      width: var(--size-icon-md);
+      height: var(--size-icon-md);
+    }
+  }
+  .date-input {
+    height: var(--size-control-sm);
+    padding-inline: var(--space-2);
+    border: 1px solid var(--color-text-tertiary);
+    border-radius: var(--radius-control);
+    color: inherit;
+    background: transparent;
+    font: inherit;
+  }
+}
+@media (hover: hover) {
+  .bulk-bar :is(.action, .clear):not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-text-on-inverse) 12%, transparent);
+  }
+}
+
+@keyframes bulk-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulk-bar {
+    animation: none;
+  }
+}

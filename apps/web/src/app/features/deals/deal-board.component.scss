@@ -1,0 +1,274 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+// Lanes are 3 grid columns (278) with a 16 gutter; the fifth stage is reached by scrolling.
+.board-viewport {
+  padding-block-end: var(--space-4);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.kanban {
+  display: grid;
+  grid-auto-columns: 17.375rem;
+  grid-auto-flow: column;
+  align-items: start;
+  gap: var(--space-4);
+  width: max-content;
+  outline: none;
+}
+
+.stage {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stage-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-surface);
+
+  h2,
+  p {
+    margin: 0;
+  }
+}
+
+.title-row {
+  display: flex;
+  min-height: var(--size-control-sm);
+  align-items: center;
+  gap: var(--space-2);
+
+  h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .count {
+    flex: 1;
+    color: var(--color-text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.icon-button {
+  position: relative;
+  display: inline-grid;
+  width: var(--size-control-sm);
+  height: var(--size-control-sm);
+  flex: 0 0 auto;
+  place-items: center;
+  margin-block: calc(var(--space-1) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  background: transparent;
+  cursor: pointer;
+
+  &::before {
+    position: absolute;
+    inset: calc(var(--space-1) * -1);
+    content: '';
+  }
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+  }
+}
+
+.value-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+// Bar width = stage value / largest stage; the dark part is the weighted value.
+.value-bar {
+  position: relative;
+  height: var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-2xs);
+  background: var(--color-data-track);
+
+  span {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+  }
+  .value {
+    background: var(--color-data-seq-3);
+  }
+  .weighted {
+    background: var(--color-data-seq-1);
+  }
+}
+
+.drop-zone {
+  display: flex;
+  min-height: 6.5rem;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+// No borders at rest: lanes separate cards by space.
+.deal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-panel);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  cursor: pointer;
+  transition: background-color var(--duration-hover) ease;
+
+  h3 {
+    margin: 0;
+  }
+  .deal-link {
+    color: inherit;
+    text-decoration: none;
+
+    &:focus-visible {
+      outline: none;
+    }
+    &:focus-visible::after {
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-panel);
+      outline: 2px solid var(--color-border-focus);
+      outline-offset: 2px;
+      content: '';
+    }
+  }
+  .c-avatar {
+    color: var(--color-text-secondary);
+  }
+
+  &.selected {
+    color: var(--color-text-on-inverse);
+    background: var(--color-bg-inverse);
+
+    .company,
+    time {
+      color: var(--color-text-on-inverse);
+    }
+  }
+  &.grabbed {
+    box-shadow: var(--shadow-drag);
+  }
+}
+@media (hover: hover) {
+  .deal-card:not(.selected):hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+.company-row,
+.meta-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+.company-row {
+  min-height: var(--size-avatar-sm);
+}
+.company {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meta-row {
+  min-height: var(--size-avatar-sm);
+
+  .amount {
+    flex: 1;
+    white-space: nowrap;
+  }
+  time {
+    white-space: nowrap;
+  }
+}
+
+.stage-empty {
+  margin: 0;
+  padding: var(--space-4) var(--space-3);
+  color: var(--color-text-tertiary);
+}
+
+.load-more {
+  align-self: flex-start;
+}
+
+.stage-switch {
+  display: none;
+}
+
+// Phone: one stage at a time, stages as snapping segments; the selected one is inverse.
+@media (max-width: 40rem) {
+  .stage-switch {
+    display: flex;
+    gap: var(--space-2);
+    margin-block-end: var(--space-4);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+
+    button {
+      display: inline-flex;
+      height: var(--size-control-lg);
+      flex: 0 0 auto;
+      align-items: center;
+      gap: var(--space-2);
+      padding-inline: var(--space-3);
+      border: 0;
+      border-radius: var(--radius-control);
+      color: var(--color-text-primary);
+      background: var(--color-bg-surface);
+      font-size: 0.875rem;
+      font-weight: 500;
+      scroll-snap-align: start;
+      cursor: pointer;
+
+      &.selected {
+        color: var(--color-text-on-inverse);
+        background: var(--color-bg-inverse);
+      }
+    }
+    .count {
+      font-size: 0.75rem;
+      font-weight: 400;
+      opacity: 0.8;
+    }
+  }
+  .board-viewport {
+    overflow: visible;
+  }
+  .kanban {
+    display: block;
+    width: auto;
+  }
+  .stage:not(.mobile-active) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deal-card {
+    transition: none;
+  }
+}

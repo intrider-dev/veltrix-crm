@@ -1,520 +1,276 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
-import {
-  CdkDrag,
-  CdkDragHandle,
-  CdkDropList,
-  CdkDropListGroup,
-  type CdkDragDrop,
-} from '@angular/cdk/drag-drop';
 import type { ElementRef, OnInit } from '@angular/core';
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
+  DestroyRef,
   Injector,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
-import { FormField, form, min, required } from '@angular/forms/signals';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Location } from '@angular/common';
+import { MatMenuModule } from '@angular/material/menu';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import type { CreateDeal, Deal } from '../../core/api/api.types';
+import type { Deal } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
+import { focusAfterNextRender, runAfterNextRender } from '../../shared/a11y/focus-after-render';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
-import { DealsStore } from './deals.store';
+import { DealBoardComponent, type DealOpenEvent } from './deal-board.component';
+import { DealCreateDialogComponent } from './deal-create-dialog.component';
+import {
+  compactMoney,
+  isOverdue,
+  pluralText,
+  sortedStages,
+  sumAmounts,
+  todayIso,
+} from './deal-format';
+import { DealGanttComponent } from './deal-gantt.component';
+import { DealListComponent } from './deal-list.component';
+import { DealLookupService } from './deal-lookup.service';
+import { DealSheetComponent } from './deal-sheet.component';
+import { DealsStore, readInitialViewMode, type DealViewMode } from './deals.store';
+
+const viewModes: readonly DealViewMode[] = ['kanban', 'list', 'gantt'];
 
 @Component({
-  selector: 'app-deals-page',
+  selector: 'app-deals-screen',
   imports: [
-    CdkTrapFocus,
-    CdkDrag,
-    CdkDragHandle,
-    CdkDropList,
-    CdkDropListGroup,
+    DealBoardComponent,
+    DealCreateDialogComponent,
+    DealGanttComponent,
+    DealListComponent,
+    DealSheetComponent,
     ErrorPanelComponent,
-    FormField,
-    FormsModule,
     IconComponent,
-    MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
+    MatMenuModule,
     RouterLink,
   ],
-  providers: [DealsStore],
+  providers: [DealsStore, DealLookupService],
   template: `
-    <div class="page deals-page">
-      <header class="page-header">
-        <div>
-          <div class="title-line">
-            <h1>{{ i18n.t('sales.deal.title') }}</h1>
-            <span>{{ visibleDealCount() }}</span>
-          </div>
-          <nav class="view-tabs" [attr.aria-label]="i18n.t('sales.deal.view.switcher')">
-            @for (mode of viewModes; track mode) {
-              <button
-                type="button"
-                [class.active]="store.viewMode() === mode"
-                [attr.aria-pressed]="store.viewMode() === mode"
-                (click)="store.setViewMode(mode)"
-              >
-                {{ viewModeLabel(mode) }}
-              </button>
+    <div class="l-page deals-screen" [class.sheet-open]="!!store.selectedId()">
+      <header class="l-page-header">
+        <div class="l-page-text">
+          <h1>{{ i18n.t('sales.deal.title') }}</h1>
+          @if (showSummary()) {
+            <p class="summary">
+              <strong>{{ summary().count }}</strong>
+              @if (summary().amount; as amount) {
+                {{ i18n.t('sales.deal.summary.worth') }} <strong>{{ amount }}</strong
+                >,
+                {{ i18n.t('sales.deal.summary.forecast') }}
+                <strong>{{ summary().weighted }}</strong
+                >.
+              } @else {
+                · {{ i18n.t('sales.deal.summary.mixedCurrencies') }}
+              }
+              @if (summary().partial) {
+                <span class="partial">{{ i18n.t('sales.deal.summary.partial') }}</span>
+              }
+            </p>
+            @if (overdueCount()) {
+              <p class="alert">{{ overdueLine() }}</p>
             }
-          </nav>
+          } @else if (store.loading() && !store.loadedAt()) {
+            <span class="skeleton summary-skeleton" aria-hidden="true"></span>
+          }
         </div>
-        <form class="deal-search" role="search" (submit)="applyFilters($event)">
-          <app-icon name="search" />
-          <label class="visually-hidden" for="deal-search">{{ i18n.t('sales.deal.search') }}</label>
-          <input
-            id="deal-search"
-            type="search"
-            [placeholder]="i18n.t('sales.deal.search')"
-            [value]="store.query()"
-            (input)="store.query.set(inputValue($event))"
-          />
-          <kbd>/</kbd>
-        </form>
-        <div class="header-actions">
-          @if (permissions.allows('deals.create')) {
+        @if (permissions.allows('deals.create')) {
+          <div class="l-page-actions">
             <button
-              #dealCreateTrigger
-              mat-flat-button
+              #createTrigger
               type="button"
-              [disabled]="store.loading()"
-              (click)="openCreate()"
+              class="c-button c-button-primary"
+              [disabled]="store.loading() && !store.pipelines().length"
+              (click)="openCreate(null)"
             >
               <app-icon name="add" />{{ i18n.t('sales.deal.add') }}
             </button>
+          </div>
+        }
+      </header>
+
+      @if (emptyWorkspace()) {
+        <section class="empty" aria-labelledby="deals-empty-title">
+          <h2 id="deals-empty-title" class="t-heading-xl">
+            {{ i18n.t('sales.deal.empty.title') }}
+          </h2>
+          <p class="t-body-lg">{{ i18n.t('sales.deal.empty.body') }}</p>
+          @if (!store.pipelines().length && permissions.allows('deal_stages.manage')) {
+            <a class="c-button" routerLink="/settings/pipelines">
+              <app-icon name="settings" />{{ i18n.t('settings.settings.pipelines') }}
+            </a>
+          }
+        </section>
+      } @else {
+        <div class="l-toolbar deals-toolbar">
+          <button
+            type="button"
+            class="c-button"
+            [matMenuTriggerFor]="pipelineMenu"
+            [attr.aria-label]="
+              i18n.t('sales.deal.pipeline') + ': ' + (store.activePipeline()?.displayName ?? '')
+            "
+          >
+            <app-icon name="kanban" />{{
+              store.activePipeline()?.displayName ?? i18n.t('sales.deal.pipeline')
+            }}
+          </button>
+          <mat-menu #pipelineMenu="matMenu">
+            @for (pipeline of store.pipelines(); track pipeline.id) {
+              <button mat-menu-item type="button" (click)="selectPipeline(pipeline.id)">
+                {{ pipeline.displayName }}
+                @if (pipeline.id === store.activePipeline()?.id) {
+                  <app-icon name="check" class="menu-check" />
+                }
+              </button>
+            }
+          </mat-menu>
+          <button type="button" class="c-button" [matMenuTriggerFor]="ownerMenu">
+            <app-icon name="user" />{{ ownerLabel() }}
+          </button>
+          <mat-menu #ownerMenu="matMenu">
+            <button mat-menu-item type="button" (click)="setOwner(null)">
+              {{ i18n.t('sales.deal.owner.all') }}
+            </button>
+            @for (user of lookup.users(); track user.userId) {
+              <button mat-menu-item type="button" (click)="setOwner(user.userId)">
+                {{ user.displayName }}
+                @if (user.userId === store.ownerId()) {
+                  <app-icon name="check" class="menu-check" />
+                }
+              </button>
+            }
+          </mat-menu>
+          <button
+            type="button"
+            class="c-button c-button-ghost"
+            aria-controls="deal-filters"
+            [attr.aria-expanded]="filtersOpen()"
+            (click)="filtersOpen.set(!filtersOpen())"
+          >
+            <app-icon name="filter" />{{ i18n.t('sales.deal.filters') }}
+            @if (activeFilters()) {
+              <span class="filter-count">{{ activeFilters() }}</span>
+            }
+          </button>
+          <span class="l-toolbar-spacer"></span>
+          <div
+            class="c-segment view-switch"
+            role="group"
+            [attr.aria-label]="i18n.t('sales.deal.view.switcher')"
+          >
+            @for (mode of viewModes; track mode) {
+              <button
+                type="button"
+                [class.selected]="store.viewMode() === mode"
+                [attr.aria-pressed]="store.viewMode() === mode"
+                (click)="setView(mode)"
+              >
+                {{ viewLabel(mode) }}
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (filtersOpen()) {
+          <form id="deal-filters" class="filter-row" role="search" (submit)="applySearch($event)">
+            <label class="c-search-field">
+              <app-icon name="search" />
+              <span class="visually-hidden">{{ i18n.t('sales.deal.search') }}</span>
+              <input
+                id="deal-search"
+                type="search"
+                [placeholder]="i18n.t('sales.deal.search')"
+                [value]="store.query()"
+                (input)="store.query.set($any($event.target).value)"
+              />
+            </label>
+            <div class="c-segment" role="group" [attr.aria-label]="i18n.t('common.field.status')">
+              @for (status of statuses; track status) {
+                <button
+                  type="button"
+                  [class.selected]="store.status() === status"
+                  [attr.aria-pressed]="store.status() === status"
+                  (click)="setStatus(status)"
+                >
+                  {{ statusLabel(status) }}
+                </button>
+              }
+            </div>
+            @if (activeFilters()) {
+              <button
+                type="button"
+                class="c-button c-button-ghost c-button-sm"
+                (click)="resetFilters()"
+              >
+                {{ i18n.t('sales.deal.resetFilters') }}
+              </button>
+            }
+          </form>
+        }
+
+        <div class="workspace">
+          @if (store.conflict()) {
+            <section class="banner" role="alert">
+              <app-icon name="alert" /><span>{{ i18n.t('web.deal.conflict') }}</span>
+            </section>
+          } @else if (store.error() && store.loadedAt()) {
+            <section class="banner" role="alert">
+              <app-icon name="alert" />
+              <span>{{ staleLine() }}</span>
+              <button type="button" class="retry" (click)="store.load()">
+                {{ i18n.t('common.action.retry') }}
+              </button>
+            </section>
+          } @else if (store.error()) {
+            <app-error-panel [error]="store.error()" (retry)="store.load()" />
+          }
+
+          @if (store.loading() && !store.loadedAt()) {
+            <div
+              class="board-skeleton"
+              [attr.aria-label]="i18n.t('common.app.loading')"
+              aria-busy="true"
+            >
+              @for (lane of skeletonLanes; track $index) {
+                <div class="lane">
+                  <span class="skeleton title"></span>
+                  <span class="skeleton caption"></span>
+                  @for (card of lane; track $index) {
+                    <span class="skeleton card"></span>
+                  }
+                </div>
+              }
+            </div>
+          } @else if (store.activePipeline()) {
+            @switch (store.viewMode()) {
+              @case ('kanban') {
+                <app-deal-board #board (open)="openDeal($event)" (add)="openCreate($event)" />
+              }
+              @case ('list') {
+                <app-deal-list (open)="openDeal($event)" />
+              }
+              @case ('gantt') {
+                <app-deal-gantt (open)="openDeal($event)" />
+              }
+            }
           }
         </div>
-      </header>
-      <section class="pipeline-summary">
-        <div class="pipeline-control">
-          <span>{{ i18n.t('sales.deal.pipeline') }}</span>
-          <mat-select
-            panelClass="crm-select-panel"
-            class="pipeline-select"
-            [value]="store.activePipelineId()"
-            (selectionChange)="store.selectPipeline($event.value)"
-            [aria-label]="i18n.t('sales.deal.pipeline')"
-          >
-            @for (pipeline of store.pipelines(); track pipeline.id) {
-              <mat-option [value]="pipeline.id">{{ pipeline.displayName }}</mat-option>
-            }
-          </mat-select>
-        </div>
-        <dl class="deal-metrics">
-          <div>
-            <dt>{{ i18n.t('sales.deal.summary.loaded') }}</dt>
-            <dd>{{ visibleDealCount() }}</dd>
-          </div>
-          <div>
-            <dt>{{ i18n.t('sales.deal.summary.amount') }}</dt>
-            <dd>{{ totalAmountLabel() }}</dd>
-          </div>
-          <div>
-            <dt>{{ i18n.t('sales.deal.summary.weighted') }}</dt>
-            <dd>{{ weightedAmountLabel() }}</dd>
-          </div>
-          <div>
-            <dt>{{ i18n.t('sales.deal.summary.wonRate') }}</dt>
-            <dd>{{ wonRate() }}%</dd>
-          </div>
-        </dl>
-        <label class="status-filter">
-          <span>{{ i18n.t('common.field.status') }}</span>
-          <mat-select
-            panelClass="crm-select-panel"
-            class="crm-native-select"
-            [aria-label]="i18n.t('common.field.status')"
-            [value]="store.status()"
-            (selectionChange)="setStatus($event.value)"
-          >
-            <mat-option value="">{{ i18n.t('sales.deal.status.all') }}</mat-option>
-            <mat-option value="open">{{ i18n.t('sales.status.open') }}</mat-option>
-            <mat-option value="won">{{ i18n.t('sales.status.won') }}</mat-option>
-            <mat-option value="lost">{{ i18n.t('sales.status.lost') }}</mat-option>
-          </mat-select>
-        </label>
-      </section>
-      @if (store.conflict()) {
-        <section class="conflict" role="alert">{{ i18n.t('web.deal.conflict') }}</section>
-      }
-      @if (store.error() && !store.conflict()) {
-        <app-error-panel [error]="store.error()" (retry)="store.load()" />
-      }
-      @if (store.loading() && !store.activePipeline()) {
-        <div class="board-skeleton">
-          <div class="skeleton"></div>
-          <div class="skeleton"></div>
-          <div class="skeleton"></div>
-        </div>
-      } @else if (store.activePipeline(); as pipeline) {
-        @if (store.viewMode() === 'kanban') {
-          <div class="kanban-workspace" [class.preview-open]="previewDeal()">
-            <section
-              class="kanban"
-              cdkDropListGroup
-              tabindex="0"
-              [attr.aria-label]="i18n.t('sales.pipeline.title')"
-              [attr.aria-busy]="store.saving()"
-            >
-              @for (stage of pipeline.stages; track stage.id; let stageIndex = $index) {
-                <article class="stage" [style.--stage-index]="stageIndex">
-                  <header>
-                    <div>
-                      <h2>{{ stage.displayName }}</h2>
-                      <small>{{
-                        i18n.t('sales.deal.stageCount', { count: store.dealsFor(stage.id).length })
-                      }}</small>
-                    </div>
-                    <strong>{{ stageAmountLabel(stage.id) }}</strong>
-                  </header>
-                  <div
-                    class="drop-zone"
-                    cdkDropList
-                    [id]="stage.id"
-                    [cdkDropListData]="store.dealsFor(stage.id)"
-                    (cdkDropListDropped)="drop($event, stage.id)"
-                  >
-                    @for (deal of store.dealsFor(stage.id); track deal.id) {
-                      <article
-                        class="deal-card"
-                        cdkDrag
-                        [cdkDragData]="deal"
-                        cdkDragPreviewClass="crm-kanban-drag-preview"
-                        [cdkDragDisabled]="!permissions.allows('deals.update')"
-                      >
-                        <div class="drag-handle" cdkDragHandle aria-hidden="true">
-                          <app-icon name="menu" />
-                        </div>
-                        <button
-                          mat-icon-button
-                          type="button"
-                          class="preview-trigger"
-                          [attr.aria-label]="i18n.t('sales.deal.preview.open')"
-                          (click)="selectDeal(deal.id, $event)"
-                        >
-                          <app-icon name="chevron" />
-                        </button>
-                        <h3>
-                          <a [routerLink]="['/deals', deal.id]">{{ deal.name }}</a>
-                        </h3>
-                        <strong>{{ i18n.money(deal.amountMinor, deal.currency) }}</strong>
-                        @if (deal.expectedCloseDate) {
-                          <time [attr.datetime]="deal.expectedCloseDate">{{
-                            i18n.date(deal.expectedCloseDate)
-                          }}</time>
-                        }
-                        <label
-                          ><span class="visually-hidden">{{
-                            i18n.t('web.deal.moveWithKeyboard')
-                          }}</span
-                          ><mat-select
-                            panelClass="crm-select-panel"
-                            class="crm-native-select"
-                            [ngModel]="deal.stageId"
-                            [disabled]="!permissions.allows('deals.update')"
-                            (ngModelChange)="moveFromSelect(deal, $event)"
-                            [aria-label]="i18n.t('web.deal.moveWithKeyboard')"
-                          >
-                            @for (target of pipeline.stages; track target.id) {
-                              <mat-option [value]="target.id">{{ target.displayName }}</mat-option>
-                            }
-                          </mat-select></label
-                        >
-                      </article>
-                    } @empty {
-                      <p class="stage-empty">{{ i18n.t('sales.pipeline.empty') }}</p>
-                    }
-                    @if (store.nextCursorByStage()[stage.id]) {
-                      <button
-                        mat-button
-                        type="button"
-                        class="load-more"
-                        (click)="store.loadMore(stage.id)"
-                      >
-                        {{ i18n.t('sales.deal.loadMore') }}
-                      </button>
-                    }
-                  </div>
-                </article>
-              }
-            </section>
-            @if (previewDeal(); as deal) {
-              <aside class="deal-preview" [attr.aria-label]="i18n.t('sales.deal.preview.title')">
-                <header>
-                  <span>{{ i18n.t('sales.deal.preview.title') }}</span>
-                  <button
-                    mat-icon-button
-                    type="button"
-                    [attr.aria-label]="i18n.t('common.action.close')"
-                    (click)="selectedDealId.set(null)"
-                  >
-                    <app-icon name="close" />
-                  </button>
-                </header>
-                <div class="preview-heading">
-                  <span class="deal-mark" aria-hidden="true">{{ deal.name.charAt(0) }}</span>
-                  <div>
-                    <h2>{{ deal.name }}</h2>
-                    <strong>{{ i18n.money(deal.amountMinor, deal.currency) }}</strong>
-                  </div>
-                </div>
-                <dl>
-                  <div>
-                    <dt>{{ i18n.t('sales.deal.stage') }}</dt>
-                    <dd>{{ dealStageLabel(deal) }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ i18n.t('sales.deal.probability') }}</dt>
-                    <dd>{{ dealProbability(deal) }}%</dd>
-                  </div>
-                  <div>
-                    <dt>{{ i18n.t('common.field.status') }}</dt>
-                    <dd>
-                      <span class="status-chip" [attr.data-status]="deal.status">{{
-                        i18n.t(dealStatusKey(deal.status))
-                      }}</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{{ i18n.t('sales.deal.plannedStart') }}</dt>
-                    <dd>{{ deal.plannedStartDate ? i18n.date(deal.plannedStartDate) : '—' }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ i18n.t('sales.deal.expectedClose') }}</dt>
-                    <dd>{{ deal.expectedCloseDate ? i18n.date(deal.expectedCloseDate) : '—' }}</dd>
-                  </div>
-                  <div>
-                    <dt>{{ i18n.t('sales.deal.preview.updated') }}</dt>
-                    <dd>{{ i18n.date(deal.updatedAt) }}</dd>
-                  </div>
-                </dl>
-                <div class="preview-stage">
-                  <label [for]="'preview-stage-' + deal.id">{{ i18n.t('sales.deal.move') }}</label>
-                  <mat-select
-                    panelClass="crm-select-panel"
-                    class="crm-native-select"
-                    [aria-label]="i18n.t('sales.deal.move')"
-                    [id]="'preview-stage-' + deal.id"
-                    [ngModel]="deal.stageId"
-                    [disabled]="!permissions.allows('deals.update')"
-                    (ngModelChange)="moveFromSelect(deal, $event)"
-                  >
-                    @for (stage of pipeline.stages; track stage.id) {
-                      <mat-option [value]="stage.id">{{ stage.displayName }}</mat-option>
-                    }
-                  </mat-select>
-                </div>
-                <a mat-flat-button [routerLink]="['/deals', deal.id]">{{
-                  i18n.t('sales.deal.preview.details')
-                }}</a>
-              </aside>
-            }
-          </div>
-        } @else if (store.viewMode() === 'list') {
-          <section class="deal-list panel" [attr.aria-busy]="store.loading()">
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{{ i18n.t('common.field.name') }}</th>
-                    <th>{{ i18n.t('sales.deal.stage') }}</th>
-                    <th>{{ i18n.t('sales.deal.amount') }}</th>
-                    <th>{{ i18n.t('sales.deal.plannedStart') }}</th>
-                    <th>{{ i18n.t('sales.deal.expectedClose') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (deal of store.listDeals(); track deal.id) {
-                    <tr>
-                      <td>
-                        <a [routerLink]="['/deals', deal.id]">{{ deal.name }}</a>
-                      </td>
-                      <td>
-                        <mat-select
-                          panelClass="crm-select-panel"
-                          class="crm-native-select"
-                          [ngModel]="deal.stageId"
-                          [disabled]="!permissions.allows('deals.update')"
-                          (ngModelChange)="moveFromSelect(deal, $event)"
-                          [aria-label]="i18n.t('web.deal.moveWithKeyboard')"
-                        >
-                          @for (stage of pipeline.stages; track stage.id) {
-                            <mat-option [value]="stage.id">{{ stage.displayName }}</mat-option>
-                          }
-                        </mat-select>
-                      </td>
-                      <td>{{ i18n.money(deal.amountMinor, deal.currency) }}</td>
-                      <td>{{ deal.plannedStartDate ? i18n.date(deal.plannedStartDate) : '—' }}</td>
-                      <td>
-                        {{ deal.expectedCloseDate ? i18n.date(deal.expectedCloseDate) : '—' }}
-                      </td>
-                    </tr>
-                  } @empty {
-                    <tr>
-                      <td colspan="5" class="table-empty">{{ i18n.t('sales.deal.list.empty') }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            @if (store.listNextCursor()) {
-              <button mat-button type="button" class="load-more" (click)="store.loadMoreList()">
-                {{ i18n.t('sales.deal.loadMore') }}
-              </button>
-            }
-          </section>
-        } @else {
-          <section class="gantt panel" [attr.aria-busy]="store.loading()">
-            <header class="gantt-range">
-              <time [attr.datetime]="timelineBounds().start">{{
-                i18n.date(timelineBounds().start)
-              }}</time>
-              <span>{{ i18n.t('sales.deal.list.loaded') }}: {{ store.listDeals().length }}</span>
-              <time [attr.datetime]="timelineBounds().end">{{
-                i18n.date(timelineBounds().end)
-              }}</time>
-            </header>
-            <div class="gantt-grid">
-              @for (deal of scheduledDeals(); track deal.id) {
-                <a class="gantt-label" [routerLink]="['/deals', deal.id]">{{ deal.name }}</a>
-                <div class="gantt-track">
-                  <a
-                    class="gantt-bar"
-                    [routerLink]="['/deals', deal.id]"
-                    [style.inset-inline-start.%]="ganttStart(deal)"
-                    [style.width.%]="ganttWidth(deal)"
-                    [attr.aria-label]="deal.name"
-                  >
-                    <span>{{ i18n.money(deal.amountMinor, deal.currency) }}</span>
-                  </a>
-                </div>
-              } @empty {
-                <p class="gantt-empty">{{ i18n.t('sales.deal.list.empty') }}</p>
-              }
-            </div>
-            @if (unscheduledDeals().length) {
-              <details class="unscheduled">
-                <summary>
-                  {{ i18n.t('sales.deal.unscheduled') }} · {{ unscheduledDeals().length }}
-                </summary>
-                <ul>
-                  @for (deal of unscheduledDeals(); track deal.id) {
-                    <li>
-                      <a [routerLink]="['/deals', deal.id]">{{ deal.name }}</a>
-                    </li>
-                  }
-                </ul>
-              </details>
-            }
-            @if (store.listNextCursor()) {
-              <button mat-button type="button" class="load-more" (click)="store.loadMoreList()">
-                {{ i18n.t('sales.deal.loadMore') }}
-              </button>
-            }
-          </section>
-        }
-      } @else if (!store.loading()) {
-        <div class="empty-state panel">{{ i18n.t('web.deal.emptyBoard') }}</div>
       }
     </div>
 
+    <app-deal-sheet #sheet (closed)="closeDeal()" />
+
     @if (createOpen()) {
-      <button
-        class="drawer-scrim"
-        type="button"
-        (click)="closeCreate()"
-        [attr.aria-label]="i18n.t('common.action.close')"
-      ></button>
-      <aside
-        class="create-drawer"
-        role="dialog"
-        aria-modal="true"
-        cdkTrapFocus
-        [cdkTrapFocusAutoCapture]="true"
-        [attr.aria-labelledby]="'new-deal-title'"
-      >
-        <header>
-          <h2 id="new-deal-title">{{ i18n.t('sales.deal.createTitle') }}</h2>
-          <button
-            mat-icon-button
-            type="button"
-            (click)="closeCreate()"
-            [attr.aria-label]="i18n.t('common.action.close')"
-          >
-            <app-icon name="close" />
-          </button>
-        </header>
-        @if (createPipeline(); as pipeline) {
-          <form (submit)="create($event)">
-            <mat-form-field appearance="outline"
-              ><mat-label>{{ i18n.t('common.field.name') }}</mat-label
-              ><input #dealNameInput matInput [formField]="dealForm.name"
-            /></mat-form-field>
-            <mat-form-field appearance="outline"
-              ><mat-label>{{ i18n.t('sales.deal.amount') }}</mat-label
-              ><input matInput type="number" [formField]="dealForm.amount"
-            /></mat-form-field>
-            <mat-form-field appearance="outline"
-              ><mat-label>{{ i18n.t('sales.deal.currency') }}</mat-label
-              ><input matInput [formField]="dealForm.currency"
-            /></mat-form-field>
-            <label class="native-field"
-              >{{ i18n.t('sales.deal.stage')
-              }}<mat-select
-                panelClass="crm-select-panel"
-                [aria-label]="i18n.t('sales.deal.stage')"
-                [formField]="dealForm.stageId"
-              >
-                @for (stage of pipeline.stages; track stage.id) {
-                  <mat-option [value]="stage.id">{{ stage.displayName }}</mat-option>
-                }
-              </mat-select></label
-            >
-            <mat-form-field appearance="outline"
-              ><mat-label>{{ i18n.t('sales.deal.plannedStart') }}</mat-label
-              ><input matInput type="date" [formField]="dealForm.plannedStartDate"
-            /></mat-form-field>
-            <mat-form-field appearance="outline"
-              ><mat-label>{{ i18n.t('sales.deal.expectedClose') }}</mat-label
-              ><input matInput type="date" [formField]="dealForm.expectedCloseDate"
-            /></mat-form-field>
-            <div class="drawer-actions">
-              <button mat-button type="button" (click)="closeCreate()">
-                {{ i18n.t('common.action.cancel') }}</button
-              ><button mat-flat-button type="submit" [disabled]="store.saving()">
-                {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
-              </button>
-            </div>
-          </form>
-        } @else {
-          <section class="entity-config-required" role="status">
-            <span class="entity-config-required__icon" aria-hidden="true">
-              <app-icon name="deal" />
-            </span>
-            <h3>{{ i18n.t('pipelines.empty') }}</h3>
-            <p>{{ i18n.t('pipelines.subtitle') }}</p>
-            @if (permissions.allows('deal_stages.manage')) {
-              <a mat-flat-button routerLink="/settings/pipelines" (click)="createOpen.set(false)">
-                {{ i18n.t('settings.settings.pipelines') }}
-              </a>
-            }
-          </section>
-        }
-      </aside>
+      <app-deal-create-dialog [stageId]="createStageId()" (closed)="closeCreate($event)" />
     }
   `,
   styleUrl: './deals.page.scss',
@@ -522,90 +278,131 @@ import { DealsStore } from './deals.store';
 })
 export class DealsPage implements OnInit {
   readonly store = inject(DealsStore);
+  readonly lookup = inject(DealLookupService);
   readonly i18n = inject(I18nService);
   readonly permissions = inject(Permissions);
-  readonly viewModes = ['kanban', 'list', 'gantt'] as const;
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly viewModes = viewModes;
+  readonly statuses = ['', 'open', 'won', 'lost'] as const;
+  readonly skeletonLanes = [[1, 2, 3], [1, 2], [1, 2, 3, 4], [1]];
   readonly createOpen = signal(false);
-  readonly createPipeline = computed(() => {
-    const pipeline = this.store.activePipeline();
-    return pipeline?.stages.length ? pipeline : null;
-  });
-  readonly selectedDealId = signal<string | null>(null);
-  readonly visibleDealCount = computed(() =>
-    this.store.viewMode() === 'kanban' ? this.store.deals().length : this.store.listDeals().length,
-  );
+  readonly createStageId = signal<string | null>(null);
+  readonly filtersOpen = signal(false);
+  readonly createTrigger = viewChild<ElementRef<HTMLButtonElement>>('createTrigger');
+  readonly board = viewChild<DealBoardComponent>('board');
+  readonly sheet = viewChild<DealSheetComponent>('sheet');
+  private sheetTrigger: HTMLElement | null = null;
+
+  readonly today = computed(() => todayIso(this.i18n.currentTimeZone()));
   readonly visibleDeals = computed(() =>
     this.store.viewMode() === 'kanban' ? this.store.deals() : this.store.listDeals(),
   );
-  readonly previewDeal = computed(() => {
-    const id = this.selectedDealId();
-    return id ? (this.store.deals().find((deal) => deal.id === id) ?? null) : null;
-  });
-  readonly scheduledDeals = computed(() =>
-    this.store
-      .listDeals()
-      .filter((deal) => Boolean(deal.plannedStartDate && deal.expectedCloseDate)),
+  readonly openDeals = computed(() => this.visibleDeals().filter((deal) => deal.status === 'open'));
+  readonly partial = computed(() =>
+    this.store.viewMode() === 'kanban'
+      ? Object.values(this.store.nextCursorByStage()).some(Boolean)
+      : !!this.store.listNextCursor(),
   );
-  readonly unscheduledDeals = computed(() =>
-    this.store.listDeals().filter((deal) => !deal.plannedStartDate || !deal.expectedCloseDate),
-  );
-  readonly timelineBounds = computed(() => {
-    const starts = this.scheduledDeals().map((deal) => dateValue(deal.plannedStartDate!));
-    const ends = this.scheduledDeals().map((deal) => dateValue(deal.expectedCloseDate!));
-    const today = Date.now();
+  readonly summary = computed(() => {
+    const deals = this.openDeals();
+    const stages = sortedStages(this.store.activePipeline());
+    const probability = (deal: Deal) =>
+      (stages.find((stage) => stage.id === deal.stageId)?.probability ?? 0) / 100;
+    const total = sumAmounts(deals);
+    const weighted = sumAmounts(deals, probability);
     return {
-      start: isoDate(starts.length ? Math.min(...starts) : today),
-      end: isoDate(ends.length ? Math.max(...ends) : today + 30 * dayMilliseconds),
+      count: pluralText(this.i18n, 'sales.deal.summary.open', deals.length),
+      amount: total ? compactMoney(this.i18n, total.minor, total.currency) : null,
+      weighted: weighted ? compactMoney(this.i18n, weighted.minor, weighted.currency) : null,
+      partial: this.partial(),
     };
   });
-  readonly dealModel = signal({
-    name: '',
-    amount: 0,
-    currency: 'USD',
-    stageId: '',
-    plannedStartDate: '',
-    expectedCloseDate: '',
+  readonly showSummary = computed(() => !!this.store.loadedAt() && this.visibleDeals().length > 0);
+  readonly overdueCount = computed(
+    () => this.visibleDeals().filter((deal) => isOverdue(deal, this.today())).length,
+  );
+  readonly overdueLine = computed(() =>
+    pluralText(this.i18n, 'sales.deal.summary.overdue', this.overdueCount()),
+  );
+  readonly activeFilters = computed(
+    () => Number(!!this.store.query().trim()) + Number(!!this.store.status()),
+  );
+  readonly ready = signal(false);
+  readonly emptyWorkspace = computed(
+    () =>
+      this.ready() &&
+      !this.store.loading() &&
+      !this.store.error() &&
+      (!this.store.pipelines().length ||
+        (!this.visibleDeals().length &&
+          !this.activeFilters() &&
+          !this.store.ownerId() &&
+          !this.partial())),
+  );
+  readonly ownerLabel = computed(() => {
+    const name = this.lookup.userName(this.store.ownerId());
+    return this.i18n.t('sales.deal.owner.label', {
+      owner: name ?? this.i18n.t('sales.deal.owner.everyone'),
+    });
   });
-  readonly dealForm = form(this.dealModel, (schema) => {
-    required(schema.name);
-    min(schema.amount, 0);
-    required(schema.currency);
-    required(schema.stageId);
+  readonly staleLine = computed(() => {
+    const at = this.store.loadedAt();
+    return this.i18n.t('sales.deal.staleBoard', {
+      time: at ? this.i18n.date(at.toISOString(), { timeStyle: 'short' }) : '',
+    });
   });
-  readonly dealCreateTrigger = viewChild<ElementRef<HTMLButtonElement>>('dealCreateTrigger');
-  readonly dealNameInput = viewChild<ElementRef<HTMLInputElement>>('dealNameInput');
-  private readonly injector = inject(Injector);
+
+  /**
+   * Keeps `?view=` and `?deal=` in step with the screen. The URL is replaced without a router
+   * navigation so the shell does not move focus to the main region on every selection.
+   */
+  private readonly syncUrl = effect(() => {
+    const view = this.store.viewMode();
+    const deal = this.store.selectedId();
+    untracked(() => {
+      if (this.ready()) this.writeUrl(view, deal);
+    });
+  });
+
+  private readonly loadNames = effect(() => {
+    const deals = this.visibleDeals();
+    untracked(() => void this.lookup.ensureCompanies(deals.map((deal) => deal.companyId)));
+  });
 
   ngOnInit(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const view = params.get('view');
+    const mode = viewModes.includes(view as DealViewMode)
+      ? (view as DealViewMode)
+      : readInitialViewMode();
+    this.store.viewMode.set(mode);
+    this.store.selectedId.set(params.get('deal'));
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((next) => {
+      if (!this.ready()) return;
+      const nextView = next.get('view');
+      if (viewModes.includes(nextView as DealViewMode) && nextView !== this.store.viewMode()) {
+        void this.store.setViewMode(nextView as DealViewMode);
+      }
+      if (next.get('deal') !== this.store.selectedId()) this.store.selectedId.set(next.get('deal'));
+    });
     void this.initialize();
   }
+
   async initialize(): Promise<void> {
+    void this.lookup.loadUsers();
     await this.store.load();
-    const stage = this.store.activePipeline()?.stages[0];
-    if (stage) this.dealModel.update((value) => ({ ...value, stageId: stage.id }));
-    this.selectedDealId.set(this.store.deals()[0]?.id ?? null);
+    this.ready.set(true);
+    const selected = this.store.selectedId();
+    if (selected && !this.store.findDeal(selected)) this.store.selectedId.set(null);
+    this.writeUrl(this.store.viewMode(), this.store.selectedId());
   }
 
-  inputValue(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  applyFilters(event?: Event): void {
-    event?.preventDefault();
-    void this.store.load();
-  }
-
-  setStatus(status: Deal['status'] | ''): void {
-    this.store.status.set(status);
-    void this.store.load();
-  }
-
-  selectDeal(dealId: string, event: Event): void {
-    event.stopPropagation();
-    this.selectedDealId.set(dealId);
-  }
-
-  viewModeLabel(mode: (typeof this.viewModes)[number]): string {
+  viewLabel(mode: DealViewMode): string {
     return this.i18n.t(
       mode === 'list'
         ? 'sales.deal.view.list'
@@ -615,132 +412,84 @@ export class DealsPage implements OnInit {
     );
   }
 
-  totalAmountLabel(): string {
-    return this.aggregateAmountLabel(this.visibleDeals(), false);
+  statusLabel(status: (typeof this.statuses)[number]): string {
+    return this.i18n.t(status ? `sales.status.${status}` : 'sales.deal.status.all');
   }
 
-  weightedAmountLabel(): string {
-    return this.aggregateAmountLabel(this.visibleDeals(), true);
+  setView(mode: DealViewMode): void {
+    void this.store.setViewMode(mode);
   }
 
-  wonRate(): number {
-    const deals = this.visibleDeals();
-    return deals.length
-      ? Math.round((deals.filter((deal) => deal.status === 'won').length / deals.length) * 100)
-      : 0;
+  selectPipeline(pipelineId: string): void {
+    this.store.selectedId.set(null);
+    this.store.setChecked([]);
+    void this.store.selectPipeline(pipelineId);
   }
 
-  stageAmountLabel(stageId: string): string {
-    return this.aggregateAmountLabel(this.store.dealsFor(stageId), false);
+  setOwner(ownerId: string | null): void {
+    this.store.ownerId.set(ownerId);
+    void this.store.load();
   }
 
-  dealStageLabel(deal: Deal): string {
-    return (
-      this.store.activePipeline()?.stages.find((stage) => stage.id === deal.stageId)?.displayName ??
-      '—'
-    );
+  setStatus(status: Deal['status'] | ''): void {
+    this.store.status.set(status);
+    void this.store.load();
   }
 
-  dealProbability(deal: Deal): number {
-    return (
-      this.store.activePipeline()?.stages.find((stage) => stage.id === deal.stageId)?.probability ??
-      0
-    );
-  }
-
-  dealStatusKey(
-    status: Deal['status'],
-  ): 'sales.status.open' | 'sales.status.won' | 'sales.status.lost' {
-    return `sales.status.${status}`;
-  }
-  openCreate(): void {
-    this.createOpen.set(true);
-    focusAfterNextRender(this.injector, () => this.dealNameInput()?.nativeElement);
-  }
-  closeCreate(): void {
-    this.createOpen.set(false);
-    focusAfterNextRender(this.injector, () => this.dealCreateTrigger()?.nativeElement);
-  }
-  @HostListener('document:keydown.escape')
-  closeCreateFromKeyboard(): void {
-    if (this.createOpen()) this.closeCreate();
-  }
-  drop(event: CdkDragDrop<readonly Deal[]>, stageId: string): void {
-    if (!this.permissions.allows('deals.update')) return;
-    const deal = event.item.data as Deal;
-    void this.store.move(deal.id, stageId, event.currentIndex);
-  }
-  moveFromSelect(deal: Deal, stageId: string): void {
-    if (!this.permissions.allows('deals.update')) return;
-    void this.store.move(deal.id, stageId, 0);
-  }
-  ganttStart(deal: Deal): number {
-    const start = dateValue(this.timelineBounds().start);
-    const end = dateValue(this.timelineBounds().end);
-    return (
-      ((dateValue(deal.plannedStartDate!) - start) / Math.max(end - start, dayMilliseconds)) * 100
-    );
-  }
-  ganttWidth(deal: Deal): number {
-    const start = dateValue(this.timelineBounds().start);
-    const end = dateValue(this.timelineBounds().end);
-    const range = Math.max(end - start, dayMilliseconds);
-    const duration = Math.max(
-      dateValue(deal.expectedCloseDate!) - dateValue(deal.plannedStartDate!),
-      dayMilliseconds,
-    );
-    return Math.max((duration / range) * 100, 2);
-  }
-  async create(event: SubmitEvent): Promise<void> {
+  applySearch(event: Event): void {
     event.preventDefault();
-    if (this.dealForm().invalid()) {
-      this.dealForm().markAsTouched();
-      return;
-    }
-    const value = this.dealModel();
-    const pipeline = this.store.activePipeline();
-    if (!pipeline) return;
-    const body: CreateDeal = {
-      name: value.name.trim(),
-      pipelineId: pipeline.id,
-      stageId: value.stageId,
-      amountMinor: Math.round(value.amount * 100),
-      currency: value.currency.trim().toUpperCase(),
-      plannedStartDate: value.plannedStartDate || null,
-      expectedCloseDate: value.expectedCloseDate || null,
-    };
-    await this.store.create(body);
-    const created = this.store.deals().at(-1) ?? this.store.listDeals()[0];
-    if (created) this.selectedDealId.set(created.id);
-    this.closeCreate();
-    this.dealModel.set({
-      name: '',
-      amount: 0,
-      currency: 'USD',
-      stageId: pipeline.stages[0]?.id ?? '',
-      plannedStartDate: '',
-      expectedCloseDate: '',
+    void this.store.load();
+  }
+
+  resetFilters(): void {
+    this.store.query.set('');
+    this.store.status.set('');
+    void this.store.load();
+  }
+
+  openDeal(event: DealOpenEvent): void {
+    this.sheetTrigger = event.trigger;
+    this.store.selectedId.set(event.dealId);
+    runAfterNextRender(this.injector, () => {
+      this.board()?.reveal(event.dealId, this.sheetWidth());
+      this.sheet()?.focus();
     });
   }
 
-  private aggregateAmountLabel(deals: readonly Deal[], weighted: boolean): string {
-    const currencies = new Set(deals.map((deal) => deal.currency));
-    if (currencies.size > 1) return this.i18n.t('sales.deal.summary.mixedCurrencies');
-    const currency = deals[0]?.currency ?? 'USD';
-    const amount = deals.reduce((sum, deal) => {
-      const probability = weighted ? this.dealProbability(deal) / 100 : 1;
-      return sum + Math.round(deal.amountMinor * probability);
-    }, 0);
-    return this.i18n.money(amount, currency);
+  closeDeal(): void {
+    const id = this.store.selectedId();
+    this.store.selectedId.set(null);
+    const trigger = this.sheetTrigger;
+    this.sheetTrigger = null;
+    focusAfterNextRender(this.injector, () => {
+      if (trigger?.isConnected) return trigger;
+      return id ? document.querySelector<HTMLElement>(`[data-deal-id="${id}"] .deal-link`) : null;
+    });
   }
-}
 
-const dayMilliseconds = 86_400_000;
+  openCreate(stageId: string | null): void {
+    this.createStageId.set(stageId);
+    this.createOpen.set(true);
+  }
 
-function dateValue(value: string): number {
-  return Date.parse(`${value}T00:00:00Z`);
-}
+  closeCreate(created: Deal | null): void {
+    this.createOpen.set(false);
+    if (created && this.store.viewMode() === 'kanban') this.board()?.showStage(created.stageId);
+    focusAfterNextRender(this.injector, () => this.createTrigger()?.nativeElement);
+  }
 
-function isoDate(value: number): string {
-  return new Date(value).toISOString().slice(0, 10);
+  private sheetWidth(): number {
+    const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return 25 * remPx;
+  }
+
+  private writeUrl(view: DealViewMode, deal: string | null): void {
+    const tree = this.router.createUrlTree([], {
+      relativeTo: this.route,
+      queryParams: { view, deal },
+      queryParamsHandling: 'merge',
+    });
+    const url = this.router.serializeUrl(tree);
+    if (url !== this.location.path()) this.location.replaceState(url);
+  }
 }

@@ -1,0 +1,240 @@
+:host {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--color-overlay-scrim);
+  animation: fade-in var(--duration-menu) ease-out;
+}
+
+.dialog {
+  position: relative;
+  display: flex;
+  width: min(35rem, 100%);
+  max-height: calc(100dvh - var(--space-8));
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  overflow-y: auto;
+  border-radius: var(--radius-overlay);
+  color: var(--color-text-primary);
+  background: var(--color-bg-raised);
+  box-shadow: var(--shadow-modal);
+  transform-origin: center;
+  animation: dialog-in var(--duration-menu) ease-out;
+
+  > header {
+    display: flex;
+    align-items: center;
+
+    h2 {
+      flex: 1;
+      margin: 0;
+    }
+  }
+}
+
+.icon-button {
+  display: inline-grid;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  place-items: center;
+  margin: calc(var(--space-1) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  background: transparent;
+  cursor: pointer;
+
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+  }
+}
+@media (hover: hover) {
+  .icon-button:hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+
+  > label,
+  > .label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+  }
+}
+
+// Label above, 44 px control, strong border; focus doubles the border.
+.field > input,
+.control {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--size-control-lg);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-text-primary);
+  background: var(--color-bg-surface);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.field > input:focus-visible,
+.control:focus-within,
+.control.mat-focused {
+  outline: 1px solid var(--color-border-focus);
+  outline-offset: 0;
+  border-color: var(--color-border-focus);
+}
+.field > input[aria-invalid='true'] {
+  border-color: var(--color-border-critical);
+}
+.field ::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.control.mat-mdc-select {
+  display: flex;
+  align-items: center;
+  font: inherit;
+  letter-spacing: 0;
+}
+
+.combo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  input {
+    min-width: 0;
+    height: 100%;
+    flex: 1;
+    padding: 0;
+    border: 0;
+    outline: none;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+  }
+  app-icon {
+    width: var(--size-icon-md);
+    height: var(--size-icon-md);
+    flex: 0 0 auto;
+  }
+}
+
+.option {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+
+  app-icon {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    flex: 0 0 auto;
+  }
+  .hint {
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--color-text-critical);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+
+  .check {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  input {
+    width: var(--space-5);
+    height: var(--space-5);
+    margin: 0;
+    accent-color: var(--color-text-primary);
+  }
+  .c-button {
+    min-height: var(--size-control-lg);
+  }
+}
+
+@media (max-width: 40rem) {
+  :host {
+    align-items: end;
+    padding: 0;
+  }
+  .dialog {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  footer {
+    flex-wrap: wrap;
+
+    .check {
+      flex-basis: 100%;
+    }
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .scrim {
+    animation: none;
+  }
+}

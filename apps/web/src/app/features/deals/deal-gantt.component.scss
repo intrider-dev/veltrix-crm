@@ -1,0 +1,224 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.gantt {
+  display: flex;
+  flex-direction: column;
+}
+
+.gantt-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+// Name column 280 + one rem (16 px) per day.
+.gantt-canvas {
+  --name-width: 17.5rem;
+
+  position: relative;
+  width: calc(var(--name-width) + var(--days) * 1rem);
+}
+
+.name-cell {
+  position: sticky;
+  z-index: 2;
+  inset-inline-start: 0;
+  display: flex;
+  width: var(--name-width);
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-0-5);
+  padding-inline-end: var(--space-4);
+  background: var(--color-bg-canvas);
+}
+
+.scale {
+  display: flex;
+  height: 4.5rem;
+  border-block-end: 1px solid var(--color-border-strong);
+
+  > .name-cell {
+    justify-content: flex-end;
+    padding-block-end: var(--space-2);
+    color: var(--color-text-secondary);
+  }
+}
+
+.weeks {
+  position: relative;
+  flex: 1;
+
+  > span {
+    position: absolute;
+    white-space: nowrap;
+  }
+  .month {
+    top: var(--space-2);
+    padding-inline-start: var(--space-2);
+    color: var(--color-text-primary);
+  }
+  .week {
+    top: var(--space-12);
+    padding-inline-start: var(--space-2);
+    color: var(--color-text-secondary);
+  }
+  .tick {
+    top: var(--space-12);
+    bottom: 0;
+    width: 1px;
+    background: var(--color-border-default);
+  }
+  .today-label {
+    z-index: 1;
+    top: calc(var(--space-6) + var(--space-1));
+    padding-inline: var(--space-1);
+    border-radius: var(--radius-2xs);
+    color: var(--color-text-on-inverse);
+    background: var(--color-bg-inverse);
+    transform: translateX(-50%);
+  }
+}
+
+.rows {
+  position: relative;
+}
+
+.grid-lines {
+  position: absolute;
+  inset: 0 0 0 var(--name-width);
+  pointer-events: none;
+
+  span {
+    position: absolute;
+    inset-block: 0;
+    width: 1px;
+    background: var(--color-border-subtle);
+  }
+  .today-line {
+    z-index: 1;
+    width: 2px;
+    background: var(--color-text-tertiary);
+    transform: translateX(-50%);
+  }
+}
+
+.row {
+  display: flex;
+  height: 3.5rem;
+  border-block-end: 1px solid var(--color-border-subtle);
+
+  .name-cell > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .deal-link {
+    color: var(--color-text-primary);
+    text-decoration: none;
+  }
+  .meta {
+    color: var(--color-text-secondary);
+  }
+}
+
+.track {
+  position: relative;
+  flex: 1;
+}
+
+// Bar from planned start to expected close; overdue is red, selected is inverse.
+.bar {
+  position: absolute;
+  top: calc(var(--space-3) + var(--space-0-5));
+  display: flex;
+  height: calc(var(--space-6) + var(--space-1));
+  min-width: 1rem;
+  align-items: center;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: 0 var(--radius-2xs) var(--radius-2xs) 0;
+  color: var(--color-text-primary);
+  background: var(--color-data-seq-5);
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &.overdue {
+    color: var(--color-text-on-critical);
+    background: var(--color-status-critical);
+  }
+  &.selected {
+    color: var(--color-text-on-inverse);
+    background: var(--color-bg-inverse);
+  }
+  // Without a planned start the bar is one day; the amount sits after it.
+  &.point {
+    padding: 0;
+
+    span {
+      position: absolute;
+      inset-inline-start: calc(100% + var(--space-2));
+      color: var(--color-text-secondary);
+    }
+  }
+}
+
+.gantt-empty {
+  margin: 0;
+  padding: var(--space-8) 0;
+  color: var(--color-text-tertiary);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding-block: var(--space-3);
+  color: var(--color-text-secondary);
+
+  .item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .swatch {
+    width: var(--space-4);
+    height: var(--space-2);
+    border-radius: var(--radius-2xs);
+    background: var(--color-data-seq-5);
+
+    &.overdue {
+      background: var(--color-status-critical);
+    }
+  }
+  .hint {
+    flex: 1;
+    color: var(--color-text-tertiary);
+  }
+}
+
+.unscheduled {
+  margin-block-start: var(--space-2);
+  font-size: 0.875rem;
+
+  summary {
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+  ul {
+    margin: var(--space-2) 0 0;
+    padding-inline-start: var(--space-5);
+  }
+  a {
+    color: var(--color-text-primary);
+  }
+}
+
+.load-more {
+  align-self: flex-start;
+  margin-block-start: var(--space-2);
+}
