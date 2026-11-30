@@ -1,114 +1,135 @@
+import { DOCUMENT } from '@angular/common';
 import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 
 import { ApiClient } from '../../core/api/api-client.service';
-import type { AuditEvent } from '../../core/api/api.types';
+import type { AuditEvent, WorkspaceMember } from '../../core/api/api.types';
+import { Permissions } from '../../core/auth/permissions';
 import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { WorkspaceStore } from '../../core/workspace/workspace.store';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { SettingsSectionHeaderComponent } from '../settings/settings-section-header.component';
 
 @Component({
   selector: 'app-audit-page',
-  imports: [ErrorPanelComponent, MatButtonModule],
+  imports: [ErrorPanelComponent, MatButtonModule, SettingsSectionHeaderComponent],
   template: `
-    <div class="page">
-      <header class="page-header">
-        <div>
-          <h1>{{ i18n.t('web.audit.title') }}</h1>
-          <p>{{ i18n.plural('common.resultCount', events().length) }}</p>
-        </div>
-      </header>
+    <section class="settings-section" aria-labelledby="settings-section-title">
+      <app-settings-section-header
+        [heading]="i18n.t('settings.section.audit.title')"
+        [description]="i18n.t('settings.section.audit.description')"
+      >
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="loading() || events().length === 0"
+          (click)="exportCsv()"
+        >
+          {{ i18n.t('settings.section.audit.export') }}
+        </button>
+      </app-settings-section-header>
       @if (error()) {
         <app-error-panel [error]="error()" (retry)="load()" />
       }
-      <section class="panel audit-table" [attr.aria-label]="i18n.t('web.audit.title')" tabindex="0">
+      <div
+        class="c-table audit-table"
+        role="table"
+        [attr.aria-label]="i18n.t('settings.section.audit.title')"
+        [attr.aria-busy]="loading()"
+      >
+        <div class="c-table-head" role="row">
+          <span role="columnheader">{{ i18n.t('web.audit.date') }}</span>
+          <span role="columnheader">{{ i18n.t('settings.section.audit.who') }}</span>
+          <span role="columnheader">{{ i18n.t('web.audit.action') }}</span>
+          <span role="columnheader">{{ i18n.t('web.audit.id') }}</span>
+        </div>
         @if (loading()) {
-          <div class="loading">
-            <div class="skeleton"></div>
-            <div class="skeleton"></div>
-            <div class="skeleton"></div>
-          </div>
-        } @else if (events().length === 0) {
-          <div class="empty-state">{{ i18n.t('web.audit.empty') }}</div>
+          @for (row of [1, 2, 3]; track row) {
+            <div class="c-table-row" role="row" aria-hidden="true">
+              <span class="skeleton line"></span>
+            </div>
+          }
         } @else {
-          <div class="table-header" aria-hidden="true">
-            <span>{{ i18n.t('web.audit.date') }}</span
-            ><span>{{ i18n.t('web.audit.action') }}</span
-            ><span>{{ i18n.t('web.audit.entity') }}</span
-            ><span>{{ i18n.t('web.audit.id') }}</span>
-          </div>
           @for (event of events(); track event.id) {
-            <article>
-              <time [attr.datetime]="event.occurredAt">{{
-                i18n.date(event.occurredAt, { dateStyle: 'medium', timeStyle: 'medium' })
-              }}</time
-              ><strong>{{ auditAction(event.action) }}</strong
-              ><span>{{ entityType(event.entityType) }}</span
-              ><code>{{ event.entityId }}</code>
+            <article class="c-table-row" role="row">
+              <time role="cell" class="tabular strong" [attr.datetime]="event.occurredAt">{{
+                i18n.date(event.occurredAt, { dateStyle: 'medium', timeStyle: 'short' })
+              }}</time>
+              <span role="cell" class="who">
+                @if (actorName(event); as name) {
+                  <span class="c-avatar" aria-hidden="true">{{ initials(name) }}</span>
+                  <span class="ellipsis">{{ name }}</span>
+                } @else {
+                  <span class="text-secondary">{{ i18n.t('settings.section.audit.system') }}</span>
+                }
+              </span>
+              <span role="cell" class="c-cell-stack">
+                <span>{{ auditAction(event.action) }}</span>
+                <span>{{ entityType(event.entityType) }}</span>
+              </span>
+              <code role="cell" class="ellipsis" [attr.title]="event.entityId">{{
+                event.entityId
+              }}</code>
             </article>
+          } @empty {
+            <div class="empty-state">{{ i18n.t('web.audit.empty') }}</div>
           }
         }
-      </section>
-    </div>
+      </div>
+    </section>
   `,
   styles: `
+    :host {
+      display: block;
+    }
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
+    }
     .audit-table {
-      overflow: auto;
-      scrollbar-gutter: stable;
+      --table-columns: 9.5rem minmax(0, 13rem) minmax(0, 1fr) 11rem;
     }
-    .audit-table:focus-visible {
-      outline: 3px solid var(--brand);
-      outline-offset: 2px;
+    .audit-table .c-table-row {
+      min-height: 3.5625rem;
     }
-    .table-header,
-    article {
-      display: grid;
-      grid-template-columns: minmax(11rem, 0.8fr) minmax(10rem, 1fr) minmax(8rem, 0.7fr) minmax(
-          14rem,
-          1fr
-        );
-      gap: 1rem;
+    .strong {
+      font-weight: 500;
+    }
+    .who {
+      display: flex;
+      min-width: 0;
       align-items: center;
-      min-width: 46rem;
-      padding: 0.75rem 1rem;
-      border-bottom: 1px solid var(--border);
+      gap: var(--space-2);
     }
-    .table-header {
-      color: var(--text-muted);
-      background: var(--surface-subtle);
-      font-size: 0.72rem;
-      font-weight: 650;
-      text-transform: uppercase;
-    }
-    .audit-table article:last-child {
-      border: 0;
-    }
-    .audit-table article:hover {
-      background: var(--surface-subtle);
-    }
-    article time,
-    article span {
-      color: var(--text-muted);
-      font-size: 0.8rem;
-    }
-    article strong {
-      font-size: 0.82rem;
-    }
-    article code {
+    .ellipsis {
       overflow: hidden;
-      color: var(--text-faint);
-      font-size: 0.72rem;
       text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .loading {
-      display: grid;
-      gap: 0.75rem;
-      padding: 1rem;
+    .c-cell-stack > :first-child {
+      font-weight: 400;
     }
-    .loading > div {
-      min-height: 2.5rem;
+    code {
+      color: var(--color-text-secondary);
+      font-size: 0.75rem;
+    }
+    .skeleton.line {
+      height: 1.25rem;
+      grid-column: 1 / -1;
+    }
+    @media (max-width: 760px) {
+      .audit-table {
+        --table-columns: 6.5rem minmax(0, 1fr);
+      }
+      .audit-table [role='columnheader']:nth-child(2),
+      .audit-table [role='columnheader']:nth-child(4),
+      .audit-table .c-table-row > :nth-child(2),
+      .audit-table .c-table-row > :nth-child(4) {
+        display: none;
+      }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -116,10 +137,16 @@ import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
 export class AuditPage implements OnInit {
   readonly i18n = inject(I18nService);
   readonly events = signal<readonly AuditEvent[]>([]);
+  readonly members = signal<readonly WorkspaceMember[]>([]);
   readonly loading = signal(false);
   readonly error = signal<unknown>(null);
   private readonly api = inject(ApiClient);
   private readonly workspace = inject(WorkspaceStore);
+  private readonly permissions = inject(Permissions);
+  private readonly document = inject(DOCUMENT);
+  private readonly names = computed(
+    () => new Map(this.members().map((member) => [member.userId, member.displayName])),
+  );
   ngOnInit(): void {
     void this.load();
   }
@@ -129,12 +156,29 @@ export class AuditPage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.events.set(await this.api.listAudit(workspaceId));
+      const members = this.permissions.allows('members.read')
+        ? this.api.listMembers(workspaceId).catch(() => [])
+        : Promise.resolve([]);
+      const [events, people] = await Promise.all([this.api.listAudit(workspaceId), members]);
+      this.events.set(events);
+      this.members.set(people);
     } catch (error) {
       this.error.set(error);
     } finally {
       this.loading.set(false);
     }
+  }
+  actorName(event: AuditEvent): string | null {
+    if (!event.actorId) return null;
+    return this.names().get(event.actorId) ?? event.actorId;
+  }
+  initials(name: string): string {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toLocaleUpperCase())
+      .join('');
   }
   auditAction(action: string): string {
     const key = `web.audit.action.${action}` as AppMessageKey;
@@ -145,5 +189,35 @@ export class AuditPage implements OnInit {
     const key = `web.entity.${entity}` as AppMessageKey;
     const value = this.i18n.t(key);
     return value === key ? entity : value;
+  }
+  exportCsv(): void {
+    const header = [
+      this.i18n.t('web.audit.date'),
+      this.i18n.t('settings.section.audit.who'),
+      this.i18n.t('web.audit.action'),
+      this.i18n.t('web.audit.entity'),
+      this.i18n.t('web.audit.id'),
+    ];
+    const rows = this.events().map((event) => [
+      event.occurredAt,
+      this.actorName(event) ?? this.i18n.t('settings.section.audit.system'),
+      this.auditAction(event.action),
+      this.entityType(event.entityType),
+      event.entityId,
+    ]);
+    const csv = [header, ...rows]
+      .map((row) =>
+        row
+          .map((cell) => (/^[=+\-@]/.test(cell) ? `'${cell}` : cell))
+          .map((cell) => `"${cell.replaceAll('"', '""')}"`)
+          .join(','),
+      )
+      .join('\r\n');
+    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+    const link = this.document.createElement('a');
+    link.href = url;
+    link.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 }
