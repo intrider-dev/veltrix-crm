@@ -229,7 +229,7 @@ const resultIcons: Record<SearchResult['entityType'], IconName> = {
             </span>
           </div>
           <hr />
-          <a mat-menu-item routerLink="/settings/security">
+          <a mat-menu-item routerLink="/settings/profile">
             <app-icon name="user" /><span>{{ i18n.t('web.shell.myProfile') }}</span>
           </a>
           <a mat-menu-item routerLink="/notifications">
