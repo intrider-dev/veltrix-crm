@@ -16,7 +16,7 @@ require (
 	github.com/oapi-codegen/runtime v1.6.0
 	github.com/rabbitmq/amqp091-go v1.13.0
 	github.com/twmb/franz-go v1.21.6
-	golang.org/x/crypto v0.54.0
+	golang.org/x/crypto v0.59.0
 )
 
 require (
@@ -28,7 +28,7 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.26 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.13.1 // indirect
-	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.40.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 )
