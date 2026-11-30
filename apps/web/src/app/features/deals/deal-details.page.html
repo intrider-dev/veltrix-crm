@@ -1,0 +1,601 @@
+<div class="l-page deal-page">
+  @if (store.loading() && !store.deal()) {
+    <div class="loading" [attr.aria-label]="i18n.t('common.app.loading')" aria-busy="true">
+      <span class="skeleton back-line"></span>
+      <span class="skeleton title-line"></span>
+      <span class="skeleton facts-line"></span>
+      <div class="loading-grid">
+        <span class="skeleton block"></span>
+        <span class="skeleton block"></span>
+      </div>
+    </div>
+  } @else if (store.error() && !store.deal()) {
+    <a class="c-button c-button-ghost c-button-sm back" routerLink="/deals">
+      <app-icon name="back" />{{ i18n.t('sales.deal.title') }}
+    </a>
+    <app-error-panel [error]="store.error()" (retry)="load()" />
+  } @else if (store.deal(); as deal) {
+    <header class="deal-header">
+      <div class="top-row">
+        <a class="c-button c-button-ghost c-button-sm back" routerLink="/deals">
+          <app-icon name="back" />{{ i18n.t('sales.deal.title') }}
+        </a>
+        <span class="spacer"></span>
+        @if (permissions.allows('deals.update')) {
+          <div class="actions">
+            @if (deal.status === 'open') {
+              <button
+                type="button"
+                class="c-button"
+                [disabled]="store.saving()"
+                (click)="openLost()"
+              >
+                {{ i18n.t('sales.deal.markLost') }}
+              </button>
+              @if (nextStage(); as next) {
+                <button
+                  type="button"
+                  class="c-button c-button-primary"
+                  [disabled]="store.saving()"
+                  (click)="moveTo(next.id)"
+                >
+                  {{ i18n.t('sales.deal.moveToShort', { stage: next.displayName }) }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="c-button c-button-primary"
+                  [disabled]="store.saving()"
+                  (click)="setOutcome('won')"
+                >
+                  {{ i18n.t('sales.deal.markWon') }}
+                </button>
+              }
+            } @else {
+              <button
+                type="button"
+                class="c-button c-button-primary"
+                [disabled]="store.saving()"
+                (click)="setOutcome('open')"
+              >
+                {{ i18n.t('sales.deal.reopen') }}
+              </button>
+            }
+            <button
+              type="button"
+              class="c-button more"
+              [matMenuTriggerFor]="moreMenu"
+              [attr.aria-label]="i18n.t('sales.deal.moreActions')"
+            >
+              <app-icon name="ellipsis" />
+            </button>
+            <mat-menu #moreMenu="matMenu" xPosition="before">
+              @if (deal.status === 'open' && nextStage()) {
+                <button mat-menu-item type="button" (click)="setOutcome('won')">
+                  {{ i18n.t('sales.deal.markWon') }}
+                </button>
+              }
+              <button mat-menu-item type="button" (click)="startEdit()">
+                {{ i18n.t('common.action.edit') }}
+              </button>
+              <hr />
+              <span class="menu-label">{{ i18n.t('sales.deal.move') }}</span>
+              @for (stage of stages(); track stage.id) {
+                <button
+                  mat-menu-item
+                  type="button"
+                  [disabled]="stage.id === deal.stageId"
+                  (click)="moveTo(stage.id)"
+                >
+                  {{ stage.displayName }}
+                </button>
+              }
+            </mat-menu>
+          </div>
+        }
+      </div>
+      <div class="title-group">
+        @if (companyName(); as company) {
+          <a class="company" [routerLink]="['/companies', deal.companyId]">{{ company }}</a>
+        }
+        <h1>{{ deal.name }}</h1>
+        @if (deal.status !== 'open') {
+          <span class="c-badge" [class.c-badge-positive]="deal.status === 'won'">
+            <app-icon [name]="deal.status === 'won' ? 'checkCircle' : 'close'" />{{
+              i18n.t(statusKey(deal.status))
+            }}
+          </span>
+        }
+      </div>
+    </header>
+
+    @if (lostOpen()) {
+      <form class="lost-panel" (submit)="$event.preventDefault(); setOutcome('lost')">
+        <label for="deal-lost-reason">{{ i18n.t('sales.deal.lostReason') }}</label>
+        <input #lostInput id="deal-lost-reason" [formField]="outcomeForm.lostReason" />
+        <button type="submit" class="c-button c-button-danger" [disabled]="store.saving()">
+          {{ i18n.t('sales.deal.markLost') }}
+        </button>
+        <button type="button" class="c-button c-button-ghost" (click)="lostOpen.set(false)">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+      </form>
+    }
+    @if (store.conflict()) {
+      <section class="banner" role="alert">
+        <span>{{ i18n.t('sales.deal.versionConflict') }}</span>
+        <button type="button" class="retry" (click)="load()">
+          {{ i18n.t('common.action.retry') }}
+        </button>
+      </section>
+    }
+    @if (actionError()) {
+      <section class="banner" role="alert">
+        <span>{{ actionError() }}</span>
+      </section>
+    }
+
+    <section class="facts" [attr.aria-label]="i18n.t('sales.deal.overview')">
+      <div class="amount">
+        <p class="t-numeric-display">{{ i18n.money(deal.amountMinor, deal.currency) }}</p>
+        <p class="t-body-md text-secondary">{{ weightedLine() }}</p>
+      </div>
+      <ol class="stage-track" [attr.aria-label]="i18n.t('sales.deal.stages')">
+        @for (stage of stages(); track stage.id; let index = $index) {
+          <li
+            [class.done]="index < stageIndex()"
+            [class.current]="index === stageIndex()"
+            [attr.aria-current]="index === stageIndex() ? 'step' : null"
+          >
+            <span class="bar" aria-hidden="true"></span>
+            <span class="name">{{ stage.displayName }}</span>
+            <span class="meta t-numeric-xs">{{ trackMeta()[index] }}</span>
+          </li>
+        }
+      </ol>
+    </section>
+
+    <div class="workspace">
+      <section class="activity">
+        <div class="tabs" role="tablist" [attr.aria-label]="i18n.t('sales.deal.details')">
+          @for (item of tabs; track item) {
+            <button
+              type="button"
+              role="tab"
+              [id]="'deal-tab-' + item"
+              [attr.aria-selected]="tab() === item"
+              [attr.aria-controls]="'deal-panel-' + item"
+              [attr.tabindex]="tab() === item ? 0 : -1"
+              (click)="tab.set(item)"
+              (keydown)="onTabKey($event)"
+            >
+              {{ tabLabel(item) }}
+              @if (item === 'tasks' && openTaskCount()) {
+                <span class="count">{{ openTaskCount() }}</span>
+              }
+            </button>
+          }
+        </div>
+
+        <div
+          class="panel-body"
+          role="tabpanel"
+          [id]="'deal-panel-' + tab()"
+          [attr.aria-labelledby]="'deal-tab-' + tab()"
+        >
+          @switch (tab()) {
+            @case ('feed') {
+              @if (permissions.allows('records.create')) {
+                <form class="composer" (submit)="addActivity($event)">
+                  <label class="visually-hidden" for="deal-composer">{{
+                    i18n.t('sales.deal.composer.placeholder')
+                  }}</label>
+                  <textarea
+                    #composerInput
+                    id="deal-composer"
+                    rows="1"
+                    [placeholder]="i18n.t('sales.deal.composer.placeholder')"
+                    [value]="composerText()"
+                    (input)="composerText.set($any($event.target).value)"
+                    (keydown)="onComposerKey($event)"
+                  ></textarea>
+                  <div class="composer-bar">
+                    @for (type of composerTypes; track type) {
+                      <button
+                        type="button"
+                        class="c-button c-button-ghost c-button-sm"
+                        [class.active]="composerType() === type"
+                        [attr.aria-pressed]="composerType() === type"
+                        (click)="toggleComposerType(type)"
+                      >
+                        <app-icon [name]="composerIcon(type)" />{{ composerLabel(type) }}
+                      </button>
+                    }
+                    @if (composerType() === 'task') {
+                      <label class="due">
+                        <span class="visually-hidden">{{ i18n.t('activities.activity.due') }}</span>
+                        <input
+                          type="datetime-local"
+                          [value]="composerDue()"
+                          (input)="composerDue.set($any($event.target).value)"
+                        />
+                      </label>
+                    }
+                    <span class="spacer"></span>
+                    <button
+                      type="submit"
+                      class="c-button"
+                      [disabled]="store.saving() || !composerText().trim()"
+                    >
+                      {{ i18n.t('common.action.save') }}
+                    </button>
+                  </div>
+                </form>
+              }
+              @for (group of feed(); track group.key) {
+                <section class="feed-group" [attr.aria-label]="group.label">
+                  <h2 class="t-caption-strong">{{ group.label }}</h2>
+                  <ol>
+                    @for (item of group.items; track item.id) {
+                      <li class="feed-item">
+                        <span class="icon-wrap" aria-hidden="true"
+                          ><app-icon [name]="item.icon"
+                        /></span>
+                        <div class="text">
+                          <div class="title-row">
+                            <strong>{{ item.title }}</strong>
+                            <time class="t-numeric-sm" [attr.datetime]="item.at">{{
+                              feedTime(item.at)
+                            }}</time>
+                          </div>
+                          @if (item.body) {
+                            <p>{{ item.body }}</p>
+                          }
+                          @if (item.author) {
+                            <span class="t-caption-md author">{{ item.author }}</span>
+                          }
+                          @if (
+                            item.activity?.type === 'task' &&
+                            item.activity?.status === 'open' &&
+                            permissions.allows('records.update')
+                          ) {
+                            <button
+                              type="button"
+                              class="c-button c-button-ghost c-button-sm complete"
+                              (click)="completeTask(item.activity!)"
+                            >
+                              {{ i18n.t('activities.activity.complete') }}
+                            </button>
+                          }
+                        </div>
+                      </li>
+                    }
+                  </ol>
+                </section>
+              } @empty {
+                <p class="empty-line">{{ i18n.t('sales.deal.noActivity') }}</p>
+              }
+            }
+            @case ('tasks') {
+              <ol class="task-list">
+                @for (task of tasks(); track task.id) {
+                  <li [class.done]="task.status !== 'open'">
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="task.status !== 'open'"
+                        [disabled]="task.status !== 'open' || !permissions.allows('records.update')"
+                        (change)="completeTask(task)"
+                      />
+                      <span>{{ task.title }}</span>
+                    </label>
+                    @if (task.dueAt) {
+                      <time class="t-numeric-sm" [attr.datetime]="task.dueAt">{{
+                        feedTime(task.dueAt)
+                      }}</time>
+                    }
+                  </li>
+                } @empty {
+                  <li class="empty-line">{{ i18n.t('sales.deal.noTask') }}</li>
+                }
+              </ol>
+              @if (permissions.allows('records.create')) {
+                <button
+                  type="button"
+                  class="c-button c-button-ghost c-button-sm"
+                  (click)="startTask()"
+                >
+                  <app-icon name="add" />{{ i18n.t('sales.deal.addTask') }}
+                </button>
+              }
+            }
+            @case ('files') {
+              <app-attachment-panel entityType="deal" [entityId]="id()" />
+            }
+            @case ('discussion') {
+              <app-entity-chat entityType="deal" [entityId]="deal.id" />
+            }
+          }
+        </div>
+      </section>
+
+      <aside class="details">
+        <section class="detail-section" aria-labelledby="deal-section-title">
+          <header>
+            <h2 id="deal-section-title">{{ i18n.t('sales.deal.section.deal') }}</h2>
+            @if (permissions.allows('deals.update') && !editing()) {
+              <button
+                type="button"
+                class="c-button c-button-ghost c-button-sm"
+                (click)="startEdit()"
+              >
+                {{ i18n.t('common.action.edit') }}
+              </button>
+            }
+          </header>
+          @if (editing()) {
+            <form class="edit-form" (submit)="save($event)">
+              <label class="field">
+                <span>{{ i18n.t('common.field.name') }}</span>
+                <input [formField]="dealForm.name" />
+              </label>
+              <div class="field-pair">
+                <label class="field">
+                  <span>{{ i18n.t('sales.deal.amount') }}</span>
+                  <input type="number" step="any" [formField]="dealForm.amount" />
+                </label>
+                <label class="field">
+                  <span>{{ i18n.t('sales.deal.currency') }}</span>
+                  <input [formField]="dealForm.currency" />
+                </label>
+              </div>
+              <div class="field">
+                <span id="deal-owner-label">{{ i18n.t('common.field.owner') }}</span>
+                <mat-select
+                  class="control"
+                  panelClass="crm-select-panel"
+                  aria-labelledby="deal-owner-label"
+                  [formField]="dealForm.ownerId"
+                >
+                  <mat-option value="">{{ i18n.t('sales.deal.noOwner') }}</mat-option>
+                  @for (user of lookup.users(); track user.userId) {
+                    <mat-option [value]="user.userId">{{ user.displayName }}</mat-option>
+                  }
+                </mat-select>
+              </div>
+              <div class="field-pair">
+                <label class="field">
+                  <span>{{ i18n.t('sales.deal.plannedStart') }}</span>
+                  <input type="date" [formField]="dealForm.plannedStartDate" />
+                </label>
+                <label class="field">
+                  <span>{{ i18n.t('sales.deal.expectedClose') }}</span>
+                  <input type="date" [formField]="dealForm.expectedCloseDate" />
+                </label>
+              </div>
+              <div class="field">
+                <span id="deal-forecast-label">{{ i18n.t('sales.deal.forecastCategory') }}</span>
+                <mat-select
+                  class="control"
+                  panelClass="crm-select-panel"
+                  aria-labelledby="deal-forecast-label"
+                  [formField]="dealForm.forecastCategory"
+                >
+                  <mat-option value="pipeline">{{ i18n.t('sales.forecast.pipeline') }}</mat-option>
+                  <mat-option value="best_case">{{ i18n.t('sales.forecast.bestCase') }}</mat-option>
+                  <mat-option value="commit">{{ i18n.t('sales.forecast.commit') }}</mat-option>
+                  <mat-option value="omitted">{{ i18n.t('sales.forecast.omitted') }}</mat-option>
+                </mat-select>
+              </div>
+              <app-custom-field-editor
+                entityType="deal"
+                [values]="customFields()"
+                (valuesChange)="customFields.set($event)"
+              />
+              <div class="edit-actions">
+                <button type="button" class="c-button c-button-ghost" (click)="cancelEdit()">
+                  {{ i18n.t('common.action.cancel') }}
+                </button>
+                <button type="submit" class="c-button" [disabled]="store.saving()">
+                  {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+                </button>
+              </div>
+            </form>
+          } @else {
+            <dl>
+              <div>
+                <dt>{{ i18n.t('common.field.owner') }}</dt>
+                <dd>{{ ownerName() ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ i18n.t('sales.deal.pipeline') }}</dt>
+                <dd>{{ pipeline()?.displayName ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ i18n.t('sales.deal.plannedStart') }}</dt>
+                <dd>{{ longDateOf(deal.plannedStartDate) }}</dd>
+              </div>
+              <div>
+                <dt>{{ i18n.t('sales.deal.close') }}</dt>
+                <dd>
+                  <span [class.text-critical]="overdue()">{{
+                    longDateOf(deal.expectedCloseDate)
+                  }}</span>
+                  @if (closeSub(); as sub) {
+                    <small [class.text-critical]="overdue()">{{ sub }}</small>
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt>{{ i18n.t('sales.deal.forecast') }}</dt>
+                <dd>{{ forecastLabel(deal.forecastCategory) }}</dd>
+              </div>
+              @if (deal.lostReason) {
+                <div>
+                  <dt>{{ i18n.t('sales.deal.lostReason') }}</dt>
+                  <dd>{{ deal.lostReason }}</dd>
+                </div>
+              }
+            </dl>
+          }
+        </section>
+
+        <section class="detail-section" aria-labelledby="deal-contact-title">
+          <header>
+            <h2 id="deal-contact-title">{{ i18n.t('sales.deal.contact') }}</h2>
+          </header>
+          @if (contact(); as person) {
+            <dl>
+              <div>
+                <dt>{{ i18n.t('sales.deal.contactName') }}</dt>
+                <dd>
+                  <a [routerLink]="['/contacts', person.id]">{{ person.displayName }}</a>
+                  @if (person.jobTitle) {
+                    <small>{{ person.jobTitle }}</small>
+                  }
+                </dd>
+              </div>
+              @if (person.phone) {
+                <div>
+                  <dt>{{ i18n.t('common.field.phone') }}</dt>
+                  <dd>
+                    <a [href]="'tel:' + person.phone">{{ person.phone }}</a>
+                  </dd>
+                </div>
+              }
+              @if (person.email) {
+                <div>
+                  <dt>{{ i18n.t('common.field.email') }}</dt>
+                  <dd>
+                    <a [href]="'mailto:' + person.email">{{ person.email }}</a>
+                  </dd>
+                </div>
+              }
+            </dl>
+          } @else {
+            <p class="empty-line">{{ i18n.t('sales.deal.noContact') }}</p>
+          }
+        </section>
+
+        <section class="detail-section" aria-labelledby="deal-task-title">
+          <header>
+            <h2 id="deal-task-title">{{ i18n.t('sales.deal.nextTask') }}</h2>
+          </header>
+          @if (nextTask(); as task) {
+            <label class="task">
+              <input
+                type="checkbox"
+                [disabled]="!permissions.allows('records.update') || store.saving()"
+                (change)="completeTask(task)"
+              />
+              <span
+                >{{ task.title }}
+                @if (task.dueAt) {
+                  , {{ feedTime(task.dueAt) }}
+                }
+              </span>
+            </label>
+          } @else {
+            <p class="empty-line">{{ i18n.t('sales.deal.noTask') }}</p>
+          }
+          @if (permissions.allows('records.create')) {
+            <button
+              type="button"
+              class="c-button c-button-ghost c-button-sm add-task"
+              (click)="startTask()"
+            >
+              <app-icon name="add" />{{ i18n.t('sales.deal.addTask') }}
+            </button>
+          }
+        </section>
+
+        <section class="detail-section" aria-labelledby="participants-title">
+          <header>
+            <h2 id="participants-title">{{ i18n.t('sales.participants.title') }}</h2>
+          </header>
+          <ul class="plain-list">
+            @for (participant of store.participants(); track participant.contactId) {
+              <li>
+                <a [routerLink]="['/contacts', participant.contactId]">{{
+                  participant.displayName
+                }}</a>
+                <span class="text-secondary">{{
+                  participant.role || participant.email || '—'
+                }}</span>
+              </li>
+            } @empty {
+              <li class="empty-line">{{ i18n.t('sales.participants.empty') }}</li>
+            }
+          </ul>
+          @if (permissions.allows('deals.update')) {
+            <form class="inline-form" (submit)="addParticipant($event)">
+              <input
+                [formField]="participantForm.contactId"
+                [placeholder]="i18n.t('sales.participants.contactId')"
+                [attr.aria-label]="i18n.t('sales.participants.contactId')"
+              />
+              <input
+                [formField]="participantForm.role"
+                [placeholder]="i18n.t('sales.participants.role')"
+                [attr.aria-label]="i18n.t('sales.participants.role')"
+              />
+              <button type="submit" class="c-button c-button-sm">
+                {{ i18n.t('common.action.add') }}
+              </button>
+            </form>
+          }
+        </section>
+
+        <section class="detail-section" aria-labelledby="line-items-title">
+          <header>
+            <h2 id="line-items-title">{{ i18n.t('sales.lineItems.title') }}</h2>
+          </header>
+          <ul class="plain-list">
+            @for (item of store.lineItems(); track item.id) {
+              <li>
+                <span>{{ item.name }} × {{ item.quantity }}</span>
+                <strong class="tabular">{{
+                  i18n.money(item.unitPriceMinor, item.currency)
+                }}</strong>
+              </li>
+            } @empty {
+              <li class="empty-line">{{ i18n.t('sales.lineItems.empty') }}</li>
+            }
+          </ul>
+          @if (permissions.allows('deals.update')) {
+            <form class="inline-form" (submit)="addLineItem($event)">
+              <input
+                [formField]="lineItemForm.name"
+                [placeholder]="i18n.t('sales.lineItems.name')"
+                [attr.aria-label]="i18n.t('sales.lineItems.name')"
+              />
+              <input
+                type="number"
+                step="0.01"
+                [formField]="lineItemForm.quantity"
+                [attr.aria-label]="i18n.t('sales.lineItems.quantity')"
+              />
+              <input
+                type="number"
+                [formField]="lineItemForm.unitPrice"
+                [attr.aria-label]="i18n.t('sales.lineItems.unitPrice')"
+              />
+              <button type="submit" class="c-button c-button-sm">
+                {{ i18n.t('common.action.add') }}
+              </button>
+            </form>
+          }
+        </section>
+
+        <section class="detail-section assignments">
+          <app-record-assignments
+            resourceType="deal"
+            [resourceId]="deal.id"
+            [version]="deal.version"
+            (versionChange)="store.setVersion($event)"
+          />
+        </section>
+      </aside>
+    </div>
+  }
+</div>

@@ -107,6 +107,28 @@ export class DealDetailsStore {
     if (updated) this.deal.set(updated.body);
   }
 
+  async moveStage(stageId: string): Promise<void> {
+    const workspaceId = this.workspace.id();
+    const deal = this.deal();
+    if (!workspaceId || !deal || deal.stageId === stageId) return;
+    const sequence = this.loadSequence;
+    const moved = await this.mutate(workspaceId, deal.id, sequence, () =>
+      this.api.moveDeal(workspaceId, deal.id, deal.version, stageId, 0),
+    );
+    if (!moved) return;
+    this.deal.update((current) =>
+      current
+        ? { ...current, stageId: moved.stageId, position: moved.position, version: moved.version }
+        : current,
+    );
+    try {
+      const history = await this.api.listDealHistory(workspaceId, deal.id);
+      if (this.isCurrent(workspaceId, deal.id, sequence)) this.history.set(history.items);
+    } catch {
+      // The move itself succeeded; the history refreshes on the next load.
+    }
+  }
+
   async addLineItem(body: DealLineItemInput): Promise<void> {
     const workspaceId = this.workspace.id();
     const deal = this.deal();
