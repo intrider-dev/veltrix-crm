@@ -14,10 +14,10 @@ import { SecurityStore } from './security.store';
   selector: 'app-change-password-panel',
   imports: [FormField, MatButtonModule, MatFormFieldModule, MatInputModule],
   template: `
-    <section class="panel security-panel" aria-labelledby="change-password-title">
+    <section class="security-panel" aria-labelledby="change-password-title">
       <header class="panel-heading">
         <div>
-          <h2 id="change-password-title">{{ i18n.t('identity.password.title') }}</h2>
+          <h3 id="change-password-title">{{ i18n.t('identity.password.title') }}</h3>
           <p>{{ i18n.t('identity.password.subtitle') }}</p>
         </div>
       </header>

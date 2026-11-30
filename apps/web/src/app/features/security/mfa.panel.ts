@@ -7,22 +7,23 @@ import { Router } from '@angular/router';
 
 import { AuthStore } from '../../core/auth/auth.store';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { IconComponent } from '../../shared/icon/icon.component';
 import { identityErrorMessage } from '../auth/identity-error';
 import { SecurityStore } from './security.store';
 
 @Component({
   selector: 'app-mfa-panel',
-  imports: [FormField, MatButtonModule, MatFormFieldModule, MatInputModule],
+  imports: [FormField, IconComponent, MatButtonModule, MatFormFieldModule, MatInputModule],
   template: `
-    <section class="panel security-panel" aria-labelledby="mfa-title">
+    <section class="security-panel" aria-labelledby="mfa-title">
       <header class="panel-heading">
         <div>
-          <h2 id="mfa-title">{{ i18n.t('identity.mfa.title') }}</h2>
+          <h3 id="mfa-title">{{ i18n.t('identity.mfa.title') }}</h3>
           <p>{{ i18n.t('identity.mfa.subtitle') }}</p>
         </div>
         @if (!store.recoveryCodes()) {
-          <span class="status-pill" [class.disabled]="!store.status()?.enabled">
-            {{
+          <span class="c-badge" [class.c-badge-positive]="store.status()?.enabled">
+            <app-icon [name]="store.status()?.enabled ? 'shield' : 'lock'" />{{
               i18n.t(
                 store.status()?.enabled
                   ? 'identity.mfa.statusEnabled'
@@ -35,7 +36,7 @@ import { SecurityStore } from './security.store';
 
       @if (store.recoveryCodes(); as recoveryCodes) {
         <div class="recovery-panel" role="status" aria-live="polite">
-          <h3>{{ i18n.t('identity.mfa.recoveryTitle') }}</h3>
+          <h4>{{ i18n.t('identity.mfa.recoveryTitle') }}</h4>
           <p>{{ i18n.t('identity.mfa.recoveryDescription') }}</p>
           <ul class="recovery-list" [attr.aria-label]="i18n.t('identity.mfa.recoveryTitle')">
             @for (code of recoveryCodes; track code) {

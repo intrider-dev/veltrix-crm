@@ -11,10 +11,10 @@ import { SecurityStore } from './security.store';
   selector: 'app-sessions-panel',
   imports: [MatButtonModule],
   template: `
-    <section class="panel security-panel" aria-labelledby="sessions-title">
+    <section class="security-panel" aria-labelledby="sessions-title">
       <header class="panel-heading">
         <div>
-          <h2 id="sessions-title">{{ i18n.t('identity.sessions.title') }}</h2>
+          <h3 id="sessions-title">{{ i18n.t('identity.sessions.title') }}</h3>
           <p>{{ i18n.t('identity.sessions.subtitle') }}</p>
         </div>
       </header>
