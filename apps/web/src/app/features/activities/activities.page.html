@@ -1,0 +1,372 @@
+<div class="l-page tasks-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('activities.page.title') }}</h1>
+      <p>{{ summary() }}</p>
+      @if (overdueCount() > 0) {
+        <p class="text-critical">
+          {{ i18n.t(plural('activities.page.overdue', overdueCount()), { count: overdueCount() }) }}
+        </p>
+      }
+    </div>
+    <div class="l-page-actions">
+      <a class="c-button" routerLink="/calendar"
+        ><app-icon name="calendar" />{{ i18n.t('common.nav.calendar') }}</a
+      >
+      <button #createTrigger class="c-button c-button-primary" type="button" (click)="openCreate()">
+        <app-icon name="add" />{{ i18n.t('activities.activity.createTask') }}
+      </button>
+    </div>
+  </header>
+
+  <div
+    class="l-toolbar tasks-toolbar"
+    role="toolbar"
+    [attr.aria-label]="i18n.t('activities.filters.title')"
+  >
+    <button class="c-button" type="button" [attr.aria-pressed]="mine()" (click)="mine.set(!mine())">
+      <app-icon [name]="mine() ? 'check' : 'user'" />{{ i18n.t('activities.filters.mine') }}
+    </button>
+    <button class="c-button" type="button" [matMenuTriggerFor]="typeMenu">
+      <app-icon name="list" />{{
+        i18n.t('activities.filters.typeValue', { value: optionLabel(typeOptions, typeFilter()) })
+      }}
+    </button>
+    <button class="c-button c-button-ghost" type="button" [matMenuTriggerFor]="dueMenu">
+      <app-icon name="filter" />{{
+        i18n.t('activities.filters.dueValue', { value: optionLabel(dueOptions, dueFilter()) })
+      }}
+    </button>
+    <button class="c-button c-button-ghost" type="button" [matMenuTriggerFor]="statusMenu">
+      {{
+        i18n.t('activities.filters.statusValue', {
+          value: optionLabel(statusOptions, statusFilter()),
+        })
+      }}
+    </button>
+    <button class="c-button c-button-ghost" type="button" [matMenuTriggerFor]="priorityMenu">
+      {{
+        i18n.t('activities.filters.priorityValue', {
+          value: optionLabel(priorityOptions, priorityFilter()),
+        })
+      }}
+    </button>
+    @if (filtersActive()) {
+      <button class="c-button c-button-ghost reset-button" type="button" (click)="resetFilters()">
+        {{ i18n.t('activities.filters.reset') }}
+      </button>
+    }
+    <span class="l-toolbar-spacer"></span>
+    <label class="c-search-field">
+      <app-icon name="search" />
+      <span class="visually-hidden">{{ i18n.t('activities.filters.search') }}</span>
+      <input
+        type="search"
+        [placeholder]="i18n.t('activities.filters.search')"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+      />
+    </label>
+  </div>
+
+  <mat-menu #typeMenu="matMenu">
+    @for (option of typeOptions; track option.value) {
+      <button
+        mat-menu-item
+        type="button"
+        role="menuitemradio"
+        [attr.aria-checked]="typeFilter() === option.value"
+        (click)="typeFilter.set(option.value)"
+      >
+        <span class="menu-check" aria-hidden="true">
+          @if (typeFilter() === option.value) {
+            <app-icon name="check" />
+          }
+        </span>
+        {{ i18n.t(option.label) }}
+      </button>
+    }
+  </mat-menu>
+  <mat-menu #dueMenu="matMenu">
+    @for (option of dueOptions; track option.value) {
+      <button
+        mat-menu-item
+        type="button"
+        role="menuitemradio"
+        [attr.aria-checked]="dueFilter() === option.value"
+        (click)="dueFilter.set(option.value)"
+      >
+        <span class="menu-check" aria-hidden="true">
+          @if (dueFilter() === option.value) {
+            <app-icon name="check" />
+          }
+        </span>
+        {{ i18n.t(option.label) }}
+      </button>
+    }
+  </mat-menu>
+  <mat-menu #statusMenu="matMenu">
+    @for (option of statusOptions; track option.value) {
+      <button
+        mat-menu-item
+        type="button"
+        role="menuitemradio"
+        [attr.aria-checked]="statusFilter() === option.value"
+        (click)="statusFilter.set(option.value)"
+      >
+        <span class="menu-check" aria-hidden="true">
+          @if (statusFilter() === option.value) {
+            <app-icon name="check" />
+          }
+        </span>
+        {{ i18n.t(option.label) }}
+      </button>
+    }
+  </mat-menu>
+  <mat-menu #priorityMenu="matMenu">
+    @for (option of priorityOptions; track option.value) {
+      <button
+        mat-menu-item
+        type="button"
+        role="menuitemradio"
+        [attr.aria-checked]="priorityFilter() === option.value"
+        (click)="priorityFilter.set(option.value)"
+      >
+        <span class="menu-check" aria-hidden="true">
+          @if (priorityFilter() === option.value) {
+            <app-icon name="check" />
+          }
+        </span>
+        {{ i18n.t(option.label) }}
+      </button>
+    }
+  </mat-menu>
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.load()" />
+  }
+
+  <section
+    class="c-table activity-list"
+    [attr.aria-busy]="store.loading()"
+    [attr.aria-label]="i18n.t('activities.page.title')"
+  >
+    <div class="c-table-head" aria-hidden="true">
+      <span></span>
+      <span>{{ i18n.t('activities.columns.activity') }}</span>
+      <span>{{ i18n.t('activities.columns.type') }}</span>
+      <span>{{ i18n.t('activities.columns.due') }}</span>
+      <span>{{ i18n.t('activities.columns.assignee') }}</span>
+      <span></span>
+    </div>
+
+    @if (store.loading() && store.activities().length === 0) {
+      @for (row of skeletonRows; track row) {
+        <div class="c-table-row skeleton-row" aria-hidden="true">
+          <span class="skeleton skeleton-check"></span><span class="skeleton"></span
+          ><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span
+          ><span></span>
+        </div>
+      }
+    } @else {
+      @for (activity of filteredActivities(); track activity.id) {
+        <article
+          class="c-table-row task-row"
+          [class.is-done]="activity.status !== 'open'"
+          [attr.aria-labelledby]="'task-title-' + activity.id"
+        >
+          <span class="check-cell">
+            @if (activity.type === 'task') {
+              <label class="task-check">
+                <input
+                  type="checkbox"
+                  [checked]="activity.status === 'completed'"
+                  [disabled]="activity.status !== 'open' || store.saving()"
+                  [attr.aria-label]="i18n.t('activities.row.complete', { title: activity.title })"
+                  (change)="store.complete(activity)"
+                />
+                <app-icon name="check" aria-hidden="true" />
+              </label>
+            } @else {
+              <app-icon class="type-icon" [name]="typeIcon(activity.type)" aria-hidden="true" />
+            }
+          </span>
+          <span class="c-cell-stack task-main">
+            <span class="title-line">
+              <span class="task-title" [id]="'task-title-' + activity.id">{{
+                activity.title
+              }}</span>
+              @if (activity.status !== 'open') {
+                <span class="c-badge">
+                  <app-icon [name]="activity.status === 'completed' ? 'check' : 'close'" />{{
+                    i18n.t(statusKey(activity))
+                  }}
+                </span>
+              } @else if (activity.priority === 'high') {
+                <span class="c-badge c-badge-attention">
+                  <app-icon name="flag" />{{ i18n.t('activities.priority.high') }}
+                </span>
+              }
+            </span>
+            @if (caption(activity); as text) {
+              <span>{{ text }}</span>
+            }
+          </span>
+          <span class="text-secondary cell" [attr.data-label]="i18n.t('activities.columns.type')">{{
+            i18n.t(typeKey(activity))
+          }}</span>
+          <span class="cell due-cell" [attr.data-label]="i18n.t('activities.columns.due')">
+            @if (activity.dueAt) {
+              <time
+                class="tabular"
+                [class.text-critical]="isOverdue(activity)"
+                [attr.datetime]="activity.dueAt"
+                >{{ dueLabel(activity) }}</time
+              >
+            } @else {
+              <span class="text-tertiary">{{ i18n.t('activities.filters.noDueDate') }}</span>
+            }
+          </span>
+          <span
+            class="cell assignee-cell"
+            [attr.data-label]="i18n.t('activities.columns.assignee')"
+          >
+            @if (assigneeName(activity); as name) {
+              <span class="c-avatar" aria-hidden="true">{{ initialsOf(name) }}</span>
+              <span class="assignee-name">{{ name }}</span>
+            } @else {
+              <span class="text-tertiary">{{ i18n.t('activities.row.unassigned') }}</span>
+            }
+          </span>
+          <span class="row-actions">
+            @if (activity.type === 'task') {
+              <button
+                class="c-button c-button-ghost c-button-sm row-icon-button"
+                type="button"
+                [attr.aria-expanded]="selectedTaskId() === activity.id"
+                [attr.aria-controls]="'task-assignments-' + activity.id"
+                [attr.aria-label]="i18n.t('activities.row.assignments', { title: activity.title })"
+                (click)="toggleAssignments(activity)"
+              >
+                <app-icon name="users" />
+              </button>
+            }
+          </span>
+          @if (selectedTaskId() === activity.id) {
+            <div class="task-assignments" [id]="'task-assignments-' + activity.id">
+              <app-record-assignments
+                resourceType="task"
+                [resourceId]="activity.id"
+                [version]="activity.version"
+                (versionChange)="store.setVersion(activity.id, $event)"
+              />
+            </div>
+          }
+        </article>
+      } @empty {
+        <div class="table-empty">
+          @if (store.activities().length === 0) {
+            <p>{{ i18n.t('activities.empty.none') }}</p>
+          } @else {
+            <p>{{ i18n.t('activities.empty.filtered') }}</p>
+            <button class="c-button" type="button" (click)="resetFilters()">
+              {{ i18n.t('activities.filters.reset') }}
+            </button>
+          }
+        </div>
+      }
+    }
+  </section>
+</div>
+
+@if (createOpen()) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeCreate()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer task-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="new-task-title"
+  >
+    <header>
+      <h2 id="new-task-title">{{ i18n.t('activities.create.title') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeCreate()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <form class="entity-create-form" (submit)="create($event)" novalidate>
+      <div class="entity-create-body">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('web.activity.type') }}</mat-label>
+          <mat-select panelClass="crm-select-panel" [formField]="activityForm.type">
+            <mat-option value="task">{{ i18n.t('activities.activity.task') }}</mat-option>
+            <mat-option value="call">{{ i18n.t('activities.activity.call') }}</mat-option>
+            <mat-option value="meeting">{{ i18n.t('activities.activity.meeting') }}</mat-option>
+            <mat-option value="note">{{ i18n.t('activities.activity.note') }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('activities.activity.title') }}</mat-label>
+          <input
+            #titleInput
+            matInput
+            [formField]="activityForm.title"
+            [attr.aria-invalid]="activityForm.title().touched() && activityForm.title().invalid()"
+          />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('activities.activity.body') }}</mat-label>
+          <textarea matInput rows="4" [formField]="activityForm.body"></textarea>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('activities.activity.due') }}</mat-label>
+          <input matInput type="datetime-local" [formField]="activityForm.dueAt" />
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('activities.columns.assignee') }}</mat-label>
+          <mat-select panelClass="crm-select-panel" [formField]="activityForm.assigneeId">
+            <mat-option value="">{{ i18n.t('activities.row.unassigned') }}</mat-option>
+            @for (member of store.members(); track member.userId) {
+              <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('activities.activity.priority') }}</mat-label>
+          <mat-select panelClass="crm-select-panel" [formField]="activityForm.priority">
+            <mat-option value="low">{{ i18n.t('activities.priority.low') }}</mat-option>
+            <mat-option value="normal">{{ i18n.t('activities.priority.normal') }}</mat-option>
+            <mat-option value="high">{{ i18n.t('activities.priority.high') }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        @if (createError()) {
+          <div class="form-error" role="alert">{{ createError() }}</div>
+        }
+      </div>
+      <footer class="entity-create-actions">
+        <button class="c-button" type="button" (click)="closeCreate()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button
+          class="c-button c-button-primary"
+          type="submit"
+          [disabled]="store.saving()"
+          [attr.aria-busy]="store.saving()"
+        >
+          {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
+        </button>
+      </footer>
+    </form>
+  </aside>
+}

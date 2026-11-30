@@ -111,14 +111,18 @@ test("company, deal, and task lifecycle is usable end to end", async ({
   await page.goto("/activities");
   await waitForAppReady(page);
   const taskName = `Follow up ${suffix}`;
-  await page.getByRole("button", { name: "Create task", exact: true }).click();
-  const createPanel = page.locator(".create-panel");
-  await createPanel.getByLabel("Activity type").selectOption("task");
+  await page.getByRole("button", { name: "Add task", exact: true }).click();
+  const createPanel = page.getByRole("dialog", {
+    name: "New task or activity",
+  });
+  await createPanel.getByRole("combobox", { name: "Activity type" }).click();
+  await page.getByRole("option", { name: "Task", exact: true }).click();
   await createPanel.getByLabel("Title").fill(taskName);
   await createPanel
     .getByLabel("Details")
     .fill("Created by the production-like browser acceptance flow.");
-  await createPanel.getByLabel("Priority").selectOption("high");
+  await createPanel.getByRole("combobox", { name: "Priority" }).click();
+  await page.getByRole("option", { name: "High", exact: true }).click();
   await createPanel
     .getByRole("button", { name: "Create", exact: true })
     .click();
@@ -126,10 +130,12 @@ test("company, deal, and task lifecycle is usable end to end", async ({
   const task = page
     .locator(".activity-list article")
     .filter({ hasText: taskName });
-  await expect(task).toContainText("Open");
-  await task
-    .getByRole("button", { name: "Mark complete", exact: true })
-    .click();
+  const completeBox = task.getByRole("checkbox", {
+    name: `Mark complete: ${taskName}`,
+  });
+  await expect(completeBox).not.toBeChecked();
+  await completeBox.check();
+  await expect(completeBox).toBeChecked();
   await expect(task).toContainText("Completed");
 
   await page.goto("/calendar");
@@ -158,7 +164,7 @@ test("company, deal, and task lifecycle is usable end to end", async ({
     .getByRole("button", { name: "Create", exact: true })
     .click();
   await expect(
-    page.locator("a.project-card").filter({ hasText: projectName }),
+    page.locator("a.project-row").filter({ hasText: projectName }),
   ).toBeVisible();
   assertNoBrowserErrors();
 });

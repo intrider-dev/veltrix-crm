@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 
 import { ApiClient } from '../../core/api/api-client.service';
-import type { Activity, CreateActivity } from '../../core/api/api.types';
+import type { Activity, CreateActivity, WorkspaceMember } from '../../core/api/api.types';
 import { WorkspaceStore } from '../../core/workspace/workspace.store';
 
 @Injectable()
@@ -9,6 +9,7 @@ export class ActivitiesStore {
   private readonly api = inject(ApiClient);
   private readonly workspace = inject(WorkspaceStore);
   readonly activities = signal<readonly Activity[]>([]);
+  readonly members = signal<readonly WorkspaceMember[]>([]);
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<unknown>(null);
@@ -19,13 +20,20 @@ export class ActivitiesStore {
     this.loading.set(true);
     this.error.set(null);
     try {
-      this.activities.set(await this.api.listActivities(id));
+      const [activities, members] = await Promise.all([
+        this.api.listActivities(id),
+        // Names are a convenience; the list still works without them.
+        this.api.listMembers(id).catch(() => [] as WorkspaceMember[]),
+      ]);
+      this.activities.set(activities);
+      this.members.set(members.filter((member) => member.status === 'active'));
     } catch (error) {
       this.error.set(error);
     } finally {
       this.loading.set(false);
     }
   }
+
   async create(body: CreateActivity): Promise<void> {
     const id = this.workspace.id();
     if (!id) return;

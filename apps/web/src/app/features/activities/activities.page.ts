@@ -1,24 +1,61 @@
 import { A11yModule } from '@angular/cdk/a11y';
-import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormField, form, required } from '@angular/forms/signals';
+import type { ElementRef, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  Injector,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormField, form, maxLength, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 
+import { apiErrorMessage } from '../../core/api/api-error-message';
 import type { Activity, CreateActivity } from '../../core/api/api.types';
+import { AuthStore } from '../../core/auth/auth.store';
 import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
 import { RecordAssignmentsComponent } from '../../shared/assignments/record-assignments.component';
+import type { IconName } from '../../shared/icon/icon.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { initials, pluralKey } from '../projects/plural-key';
 import { ActivitiesStore } from './activities.store';
 
-type ActivityTypeFilter = 'all' | Activity['type'];
-type ActivityStatusFilter = 'all' | Activity['status'];
-type ActivityPriorityFilter = 'all' | NonNullable<Activity['priority']>;
+type ActivityType = Activity['type'];
+type TypeFilter = 'all' | ActivityType;
+type StatusFilter = 'all' | Activity['status'];
+type PriorityFilter = 'all' | NonNullable<Activity['priority']>;
+type DueFilter = 'all' | 'today' | 'week' | 'overdue' | 'none';
+
+interface FilterOption<T> {
+  readonly value: T;
+  readonly label: AppMessageKey;
+}
+
+interface ActivityCreateModel {
+  readonly type: CreateActivity['type'];
+  readonly title: string;
+  readonly body: string;
+  readonly dueAt: string;
+  readonly priority: CreateActivity['priority'];
+  readonly assigneeId: string;
+}
+
+const DAY_MS = 86_400_000;
+
+function emptyModel(): ActivityCreateModel {
+  return { type: 'task', title: '', body: '', dueAt: '', priority: 'normal', assigneeId: '' };
+}
 
 @Component({
   selector: 'app-activities-page',
@@ -30,504 +67,154 @@ type ActivityPriorityFilter = 'all' | NonNullable<Activity['priority']>;
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
     RecordAssignmentsComponent,
     RouterLink,
   ],
   providers: [ActivitiesStore],
-  template: `
-    <div class="page">
-      <header class="page-header">
-        <div class="page-heading">
-          <div class="title-line">
-            <h1>{{ i18n.t('activities.page.title') }}</h1>
-            <span class="count-badge">{{ taskCount() }}</span>
-          </div>
-          <p>{{ i18n.t('activities.page.subtitle') }}</p>
-        </div>
-        <label class="header-search">
-          <span class="visually-hidden">{{ i18n.t('activities.filters.search') }}</span>
-          <app-icon name="search" />
-          <input
-            type="search"
-            [placeholder]="i18n.t('activities.filters.search')"
-            [value]="query()"
-            (input)="query.set($any($event.target).value)"
-          />
-          <kbd>Ctrl K</kbd>
-        </label>
-        <button class="create-task" mat-flat-button type="button" (click)="openCreate()">
-          <app-icon name="add" />{{ i18n.t('activities.activity.createTask') }}
-        </button>
-      </header>
-
-      <section
-        class="summary-grid"
-        tabindex="0"
-        [attr.aria-label]="i18n.t('activities.summary.title')"
-      >
-        <article class="summary-card summary-card--violet">
-          <span class="summary-icon"><app-icon name="activity" /></span>
-          <div>
-            <small>{{ i18n.t('activities.summary.total') }}</small
-            ><strong>{{ taskCount() }}</strong>
-          </div>
-        </article>
-        <article class="summary-card summary-card--blue">
-          <span class="summary-icon"><app-icon name="clock" /></span>
-          <div>
-            <small>{{ i18n.t('activities.summary.open') }}</small
-            ><strong>{{ openTaskCount() }}</strong>
-          </div>
-        </article>
-        <article class="summary-card summary-card--green">
-          <span class="summary-icon"><app-icon name="check" /></span>
-          <div>
-            <small>{{ i18n.t('activities.summary.completed') }}</small
-            ><strong>{{ completedTaskCount() }}</strong>
-          </div>
-        </article>
-        <article class="summary-card summary-card--red">
-          <span class="summary-icon"><app-icon name="notification" /></span>
-          <div>
-            <small>{{ i18n.t('activities.summary.overdue') }}</small
-            ><strong>{{ overdueTasks().length }}</strong>
-          </div>
-        </article>
-        <article class="summary-card summary-card--orange">
-          <span class="summary-icon"><app-icon name="pin" /></span>
-          <div>
-            <small>{{ i18n.t('activities.summary.highPriority') }}</small
-            ><strong>{{ highPriorityTaskCount() }}</strong>
-          </div>
-        </article>
-        <article class="summary-card summary-card--teal">
-          <span class="summary-icon"><app-icon name="calendar" /></span>
-          <div>
-            <small>{{ i18n.t('activities.summary.dueToday') }}</small
-            ><strong>{{ dueTodayCount() }}</strong>
-          </div>
-        </article>
-      </section>
-
-      @if (store.error()) {
-        <app-error-panel [error]="store.error()" (retry)="store.load()" />
-      }
-
-      <div class="task-workspace">
-        <section class="panel activity-list" [attr.aria-busy]="store.loading()">
-          <div
-            class="type-tabs segmented-control"
-            role="group"
-            [attr.aria-label]="i18n.t('activities.filters.type')"
-          >
-            @for (filter of typeFilters; track filter.value) {
-              <button
-                type="button"
-                [class.selected]="typeFilter() === filter.value"
-                (click)="typeFilter.set(filter.value)"
-              >
-                {{ i18n.t(filter.label) }}
-                @if (filter.value === 'task') {
-                  <span>{{ taskCount() }}</span>
-                }
-              </button>
-            }
-          </div>
-
-          <div class="filter-toolbar" [attr.aria-label]="i18n.t('activities.filters.title')">
-            <label
-              ><span>{{ i18n.t('common.field.status') }}</span
-              ><mat-select
-                panelClass="crm-select-panel"
-                class="crm-select"
-                [aria-label]="i18n.t('common.field.status')"
-                [value]="statusFilter()"
-                (selectionChange)="statusFilter.set($event.value)"
-              >
-                <mat-option value="all">{{ i18n.t('activities.filters.allStatuses') }}</mat-option>
-                <mat-option value="open">{{ i18n.t('common.status.open') }}</mat-option>
-                <mat-option value="completed">{{ i18n.t('common.status.completed') }}</mat-option>
-                <mat-option value="cancelled">{{
-                  i18n.t('activities.status.cancelled')
-                }}</mat-option>
-              </mat-select></label
-            >
-            <label
-              ><span>{{ i18n.t('activities.activity.priority') }}</span
-              ><mat-select
-                panelClass="crm-select-panel"
-                class="crm-select"
-                [aria-label]="i18n.t('activities.activity.priority')"
-                [value]="priorityFilter()"
-                (selectionChange)="priorityFilter.set($event.value)"
-              >
-                <mat-option value="all">{{
-                  i18n.t('activities.filters.allPriorities')
-                }}</mat-option>
-                <mat-option value="high">{{ i18n.t('activities.priority.high') }}</mat-option>
-                <mat-option value="normal">{{ i18n.t('activities.priority.normal') }}</mat-option>
-                <mat-option value="low">{{ i18n.t('activities.priority.low') }}</mat-option>
-              </mat-select></label
-            >
-            <label
-              ><span>{{ i18n.t('activities.filters.due') }}</span
-              ><mat-select
-                panelClass="crm-select-panel"
-                class="crm-select"
-                [aria-label]="i18n.t('activities.filters.due')"
-                [value]="dueFilter()"
-                (selectionChange)="dueFilter.set($event.value)"
-              >
-                <mat-option value="all">{{ i18n.t('activities.filters.anyDate') }}</mat-option>
-                <mat-option value="today">{{ i18n.t('common.date.today') }}</mat-option>
-                <mat-option value="overdue">{{ i18n.t('activities.summary.overdue') }}</mat-option>
-                <mat-option value="none">{{ i18n.t('activities.filters.noDueDate') }}</mat-option>
-              </mat-select></label
-            >
-            <button mat-button type="button" (click)="resetFilters()">
-              {{ i18n.t('activities.filters.reset') }}
-            </button>
-          </div>
-
-          <div class="activity-columns" aria-hidden="true">
-            <span></span><span>{{ i18n.t('activities.columns.activity') }}</span
-            ><span>{{ i18n.t('activities.filters.type') }}</span
-            ><span>{{ i18n.t('common.field.status') }}</span
-            ><span>{{ i18n.t('activities.activity.priority') }}</span
-            ><span>{{ i18n.t('activities.activity.due') }}</span
-            ><span></span>
-          </div>
-
-          @if (store.loading()) {
-            <div class="list-skeleton">
-              <div class="skeleton"></div>
-              <div class="skeleton"></div>
-              <div class="skeleton"></div>
-            </div>
-          } @else if (filteredActivities().length === 0) {
-            <div class="empty-state">{{ i18n.t('activities.empty.filtered') }}</div>
-          } @else {
-            @for (activity of filteredActivities(); track activity.id) {
-              <article
-                [class.is-completed]="activity.status === 'completed'"
-                [class.is-overdue-row]="isOverdue(activity)"
-              >
-                <span
-                  class="row-check"
-                  [class.checked]="activity.status === 'completed'"
-                  aria-hidden="true"
-                  ><app-icon [name]="activity.status === 'completed' ? 'check' : 'activity'"
-                /></span>
-                <div class="activity-summary">
-                  <h2>{{ activity.title }}</h2>
-                  @if (activity.body) {
-                    <p>{{ activity.body }}</p>
-                  }
-                </div>
-                <span class="type-pill">{{ i18n.t(typeKey(activity)) }}</span>
-                <span class="status-pill" [attr.data-status]="activity.status">{{
-                  i18n.t(statusKey(activity))
-                }}</span>
-                <span class="priority-pill" [attr.data-priority]="activity.priority || 'normal'"
-                  ><app-icon name="pin" />{{ i18n.t(priorityKey(activity)) }}</span
-                >
-                <time
-                  [class.is-overdue]="isOverdue(activity)"
-                  [attr.datetime]="activity.dueAt || activity.occurredAt"
-                  >{{
-                    activity.dueAt
-                      ? i18n.date(activity.dueAt, { dateStyle: 'medium', timeStyle: 'short' })
-                      : i18n.t('activities.filters.noDueDate')
-                  }}</time
-                >
-                <div class="row-actions">
-                  @if (activity.type === 'task' && activity.status === 'open') {
-                    <button mat-button type="button" (click)="store.complete(activity)">
-                      {{ i18n.t('activities.activity.complete') }}
-                    </button>
-                  }
-                  @if (activity.type === 'task') {
-                    <button mat-button type="button" (click)="toggleAssignments(activity)">
-                      {{ i18n.t('assignments.manage') }}
-                    </button>
-                  }
-                </div>
-                @if (selectedTaskId() === activity.id) {
-                  <div class="task-assignments">
-                    <app-record-assignments
-                      resourceType="task"
-                      [resourceId]="activity.id"
-                      [version]="activity.version"
-                      (versionChange)="store.setVersion(activity.id, $event)"
-                    />
-                  </div>
-                }
-              </article>
-            }
-          }
-        </section>
-
-        <aside class="task-insights">
-          <section class="insight-card mini-calendar">
-            <header>
-              <h2>{{ i18n.t('common.nav.calendar') }}</h2>
-              <a [routerLink]="['/calendar']">{{ i18n.t('common.action.viewAll') }}</a>
-            </header>
-            <strong>{{ monthLabel() }}</strong>
-            <div class="weekdays" aria-hidden="true">
-              @for (day of weekdayLabels(); track day) {
-                <span>{{ day }}</span>
-              }
-            </div>
-            <div class="month-grid">
-              @for (day of calendarDays(); track day.key) {
-                <span
-                  [class.outside]="!day.currentMonth"
-                  [class.today]="day.today"
-                  [class.has-task]="day.hasTask"
-                  >{{ day.day }}</span
-                >
-              }
-            </div>
-          </section>
-
-          <section class="insight-card priority-card">
-            <h2>{{ i18n.t('activities.insights.priority') }}</h2>
-            <div class="priority-chart">
-              <div class="donut" [style.background]="priorityGradient()">
-                <span
-                  ><small>{{ i18n.t('activities.summary.total') }}</small
-                  ><strong>{{ taskCount() }}</strong></span
-                >
-              </div>
-              <ul>
-                <li>
-                  <i class="high"></i>{{ i18n.t('activities.priority.high')
-                  }}<strong>{{ priorityCounts().high }}</strong>
-                </li>
-                <li>
-                  <i class="normal"></i>{{ i18n.t('activities.priority.normal')
-                  }}<strong>{{ priorityCounts().normal }}</strong>
-                </li>
-                <li>
-                  <i class="low"></i>{{ i18n.t('activities.priority.low')
-                  }}<strong>{{ priorityCounts().low }}</strong>
-                </li>
-              </ul>
-            </div>
-          </section>
-
-          <section class="insight-card overdue-card">
-            <header>
-              <h2>{{ i18n.t('activities.insights.overdue') }}</h2>
-              <span>{{ overdueTasks().length }}</span>
-            </header>
-            @if (overdueTasks().length === 0) {
-              <p class="empty-copy">{{ i18n.t('activities.insights.noOverdue') }}</p>
-            } @else {
-              <ul>
-                @for (task of overdueTasks().slice(0, 4); track task.id) {
-                  <li>
-                    <span></span>
-                    <div>
-                      <strong>{{ task.title }}</strong
-                      ><small>{{
-                        i18n.date(task.dueAt!, { dateStyle: 'medium', timeStyle: 'short' })
-                      }}</small>
-                    </div>
-                  </li>
-                }
-              </ul>
-            }
-          </section>
-        </aside>
-      </div>
-    </div>
-
-    @if (createOpen()) {
-      <button
-        class="drawer-scrim"
-        type="button"
-        (click)="closeCreate()"
-        [attr.aria-label]="i18n.t('common.action.close')"
-      ></button>
-      <aside
-        class="create-panel"
-        role="dialog"
-        aria-modal="true"
-        cdkTrapFocus
-        [cdkTrapFocusAutoCapture]="true"
-        [attr.aria-labelledby]="'new-task-title'"
-      >
-        <header>
-          <div>
-            <h2 id="new-task-title">{{ i18n.t('activities.create.title') }}</h2>
-            <p>{{ i18n.t('activities.create.subtitle') }}</p>
-          </div>
-          <button mat-button type="button" (click)="closeCreate()">
-            {{ i18n.t('common.action.close') }}
-          </button>
-        </header>
-        <form (submit)="create($event)">
-          <label
-            >{{ i18n.t('web.activity.type')
-            }}<mat-select
-              panelClass="crm-select-panel"
-              class="crm-select"
-              [aria-label]="i18n.t('web.activity.type')"
-              [formField]="activityForm.type"
-            >
-              <mat-option value="task">{{ i18n.t('activities.activity.task') }}</mat-option>
-              <mat-option value="call">{{ i18n.t('activities.activity.call') }}</mat-option>
-              <mat-option value="meeting">{{ i18n.t('activities.activity.meeting') }}</mat-option>
-              <mat-option value="note">{{ i18n.t('activities.activity.note') }}</mat-option>
-            </mat-select></label
-          >
-          <mat-form-field appearance="outline"
-            ><mat-label>{{ i18n.t('activities.activity.title') }}</mat-label
-            ><input matInput [formField]="activityForm.title"
-          /></mat-form-field>
-          <mat-form-field appearance="outline" class="full-width"
-            ><mat-label>{{ i18n.t('activities.activity.body') }}</mat-label
-            ><textarea matInput rows="4" [formField]="activityForm.body"></textarea>
-          </mat-form-field>
-          <mat-form-field appearance="outline"
-            ><mat-label>{{ i18n.t('activities.activity.due') }}</mat-label
-            ><input matInput type="datetime-local" [formField]="activityForm.dueAt"
-          /></mat-form-field>
-          <label
-            >{{ i18n.t('activities.activity.priority')
-            }}<mat-select
-              panelClass="crm-select-panel"
-              class="crm-select"
-              [aria-label]="i18n.t('activities.activity.priority')"
-              [formField]="activityForm.priority"
-            >
-              <mat-option value="low">{{ i18n.t('activities.priority.low') }}</mat-option>
-              <mat-option value="normal">{{ i18n.t('activities.priority.normal') }}</mat-option>
-              <mat-option value="high">{{ i18n.t('activities.priority.high') }}</mat-option>
-            </mat-select></label
-          >
-          <div class="form-actions">
-            <button mat-button type="button" (click)="closeCreate()">
-              {{ i18n.t('common.action.cancel') }}</button
-            ><button mat-flat-button type="submit" [disabled]="store.saving()">
-              {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
-            </button>
-          </div>
-        </form>
-      </aside>
-    }
-  `,
+  templateUrl: './activities.page.html',
   styleUrl: './activities.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ActivitiesPage implements OnInit {
   readonly store = inject(ActivitiesStore);
   readonly i18n = inject(I18nService);
+  private readonly auth = inject(AuthStore);
+  private readonly injector = inject(Injector);
+
   readonly createOpen = signal(false);
+  readonly createError = signal<string | null>(null);
   readonly selectedTaskId = signal<string | null>(null);
   readonly query = signal('');
-  readonly typeFilter = signal<ActivityTypeFilter>('task');
-  readonly statusFilter = signal<ActivityStatusFilter>('all');
-  readonly priorityFilter = signal<ActivityPriorityFilter>('all');
-  readonly dueFilter = signal<'all' | 'today' | 'overdue' | 'none'>('all');
-  readonly typeFilters: readonly { value: ActivityTypeFilter; label: AppMessageKey }[] = [
-    { value: 'task', label: 'activities.tabs.tasks' },
-    { value: 'all', label: 'activities.tabs.all' },
-    { value: 'call', label: 'activities.tabs.calls' },
-    { value: 'meeting', label: 'activities.tabs.meetings' },
-    { value: 'note', label: 'activities.tabs.notes' },
+  readonly mine = signal(false);
+  readonly typeFilter = signal<TypeFilter>('all');
+  readonly statusFilter = signal<StatusFilter>('all');
+  readonly priorityFilter = signal<PriorityFilter>('all');
+  readonly dueFilter = signal<DueFilter>('all');
+  readonly createTrigger = viewChild<ElementRef<HTMLButtonElement>>('createTrigger');
+  readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
+
+  readonly typeOptions: readonly FilterOption<TypeFilter>[] = [
+    { value: 'all', label: 'activities.filters.any' },
+    { value: 'task', label: 'activities.activity.task' },
+    { value: 'call', label: 'activities.activity.call' },
+    { value: 'meeting', label: 'activities.activity.meeting' },
+    { value: 'note', label: 'activities.activity.note' },
   ];
-  readonly tasks = computed(() => this.store.activities().filter((item) => item.type === 'task'));
-  readonly taskCount = computed(() => this.tasks().length);
-  readonly openTaskCount = computed(
-    () => this.tasks().filter((item) => item.status === 'open').length,
+  readonly dueOptions: readonly FilterOption<DueFilter>[] = [
+    { value: 'all', label: 'activities.due.any' },
+    { value: 'today', label: 'activities.due.today' },
+    { value: 'week', label: 'activities.due.week' },
+    { value: 'overdue', label: 'activities.due.overdue' },
+    { value: 'none', label: 'activities.due.none' },
+  ];
+  readonly statusOptions: readonly FilterOption<StatusFilter>[] = [
+    { value: 'all', label: 'activities.filters.any' },
+    { value: 'open', label: 'activities.statusFilter.open' },
+    { value: 'completed', label: 'activities.statusFilter.completed' },
+    { value: 'cancelled', label: 'activities.statusFilter.cancelled' },
+  ];
+  readonly priorityOptions: readonly FilterOption<PriorityFilter>[] = [
+    { value: 'all', label: 'activities.filters.any' },
+    { value: 'high', label: 'activities.priority.high' },
+    { value: 'normal', label: 'activities.priority.normal' },
+    { value: 'low', label: 'activities.priority.low' },
+  ];
+  readonly skeletonRows = [0, 1, 2, 3, 4];
+
+  readonly model = signal<ActivityCreateModel>(emptyModel());
+  readonly activityForm = form(this.model, (schema) => {
+    required(schema.title);
+    maxLength(schema.title, 200);
+  });
+
+  readonly memberNames = computed(
+    () => new Map(this.store.members().map((member) => [member.userId, member.displayName])),
   );
-  readonly completedTaskCount = computed(
-    () => this.tasks().filter((item) => item.status === 'completed').length,
+  /** Calendar day (YYYY-MM-DD) in the workspace time zone. */
+  private readonly dayFormat = computed(
+    () =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: this.i18n.currentTimeZone(),
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }),
   );
-  readonly highPriorityTaskCount = computed(
-    () => this.tasks().filter((item) => item.priority === 'high').length,
-  );
-  readonly overdueTasks = computed(() =>
-    this.tasks()
-      .filter((item) => this.isOverdue(item))
-      .sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? '')),
+  readonly openActivities = computed(() =>
+    this.store.activities().filter((item) => item.status === 'open'),
   );
   readonly dueTodayCount = computed(
-    () => this.tasks().filter((item) => this.isDueToday(item)).length,
+    () => this.openActivities().filter((item) => this.dueOffset(item) === 0).length,
   );
-  readonly priorityCounts = computed(() => ({
-    high: this.tasks().filter((item) => item.priority === 'high').length,
-    normal: this.tasks().filter((item) => (item.priority ?? 'normal') === 'normal').length,
-    low: this.tasks().filter((item) => item.priority === 'low').length,
-  }));
-  readonly priorityGradient = computed(() => {
-    const total = Math.max(this.taskCount(), 1);
-    const high = (this.priorityCounts().high / total) * 100;
-    const normal = high + (this.priorityCounts().normal / total) * 100;
-    return `conic-gradient(#ff5964 0 ${high}%, #ffb43f ${high}% ${normal}%, #3ecf8e ${normal}% 100%)`;
-  });
+  readonly dueWeekCount = computed(
+    () => this.openActivities().filter((item) => this.isDueThisWeek(item)).length,
+  );
+  readonly overdueCount = computed(
+    () => this.openActivities().filter((item) => this.isOverdue(item)).length,
+  );
+  readonly summary = computed(() =>
+    this.i18n.t(this.plural('activities.page.summary', this.dueTodayCount()), {
+      today: this.dueTodayCount(),
+      week: this.dueWeekCount(),
+    }),
+  );
+  readonly filtersActive = computed(
+    () =>
+      this.mine() ||
+      this.typeFilter() !== 'all' ||
+      this.statusFilter() !== 'all' ||
+      this.priorityFilter() !== 'all' ||
+      this.dueFilter() !== 'all' ||
+      this.query().trim() !== '',
+  );
   readonly filteredActivities = computed(() => {
-    const query = this.query().trim().toLocaleLowerCase(this.i18n.locale());
-    return this.store.activities().filter((item) => {
+    const locale = this.i18n.locale();
+    const query = this.query().trim().toLocaleLowerCase(locale);
+    const userId = this.auth.user()?.id;
+    const matches = this.store.activities().filter((item) => {
+      if (this.mine() && item.assigneeId !== userId) return false;
       if (this.typeFilter() !== 'all' && item.type !== this.typeFilter()) return false;
       if (this.statusFilter() !== 'all' && item.status !== this.statusFilter()) return false;
       if (this.priorityFilter() !== 'all' && (item.priority ?? 'normal') !== this.priorityFilter())
         return false;
-      if (this.dueFilter() === 'today' && !this.isDueToday(item)) return false;
-      if (this.dueFilter() === 'overdue' && !this.isOverdue(item)) return false;
-      if (this.dueFilter() === 'none' && item.dueAt) return false;
-      return (
-        !query ||
-        `${item.title} ${item.body ?? ''}`.toLocaleLowerCase(this.i18n.locale()).includes(query)
-      );
+      const due = this.dueFilter();
+      if (due === 'today' && this.dueOffset(item) !== 0) return false;
+      if (due === 'week' && !this.isDueThisWeek(item)) return false;
+      if (due === 'overdue' && !this.isOverdue(item)) return false;
+      if (due === 'none' && item.dueAt) return false;
+      return !query || `${item.title} ${item.body ?? ''}`.toLocaleLowerCase(locale).includes(query);
     });
-  });
-  readonly monthLabel = computed(() =>
-    this.i18n.date(new Date(), { month: 'long', year: 'numeric' }),
-  );
-  readonly weekdayLabels = computed(() => {
-    const base = new Date(Date.UTC(2024, 0, 1));
-    return Array.from({ length: 7 }, (_, index) =>
-      this.i18n.date(new Date(base.getTime() + index * 86_400_000), { weekday: 'short' }),
+    // Open work first, nearest due date on top; items without a date go last.
+    const rank = (item: Activity): number => (item.status === 'open' ? 0 : 1);
+    const due = (item: Activity): number =>
+      item.dueAt ? new Date(item.dueAt).getTime() : Number.POSITIVE_INFINITY;
+    return [...matches].sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (due(a) === due(b) ? 0 : due(a) < due(b) ? -1 : 1) ||
+        b.occurredAt.localeCompare(a.occurredAt),
     );
   });
-  readonly calendarDays = computed(() => {
-    const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const mondayOffset = (monthStart.getDay() + 6) % 7;
-    const first = new Date(now.getFullYear(), now.getMonth(), 1 - mondayOffset);
-    return Array.from({ length: 42 }, (_, index) => {
-      const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + index);
-      return {
-        key: date.toISOString(),
-        day: date.getDate(),
-        currentMonth: date.getMonth() === now.getMonth(),
-        today: this.sameDay(date, now),
-        hasTask: this.tasks().some(
-          (task) => task.dueAt && this.sameDay(new Date(task.dueAt), date),
-        ),
-      };
-    });
-  });
-  readonly model = signal<{
-    type: CreateActivity['type'];
-    title: string;
-    body: string;
-    dueAt: string;
-    priority: CreateActivity['priority'];
-  }>({ type: 'task', title: '', body: '', dueAt: '', priority: 'normal' });
-  readonly activityForm = form(this.model, (schema) => required(schema.title));
 
   ngOnInit(): void {
     void this.store.load();
   }
-  typeKey(activity: Activity): AppMessageKey {
-    return `activities.activity.${activity.type}` as AppMessageKey;
+
+  plural(base: string, count: number): AppMessageKey {
+    return pluralKey(this.i18n.locale(), base, count);
   }
+
+  optionLabel<T>(options: readonly FilterOption<T>[], value: T): string {
+    const option = options.find((item) => item.value === value) ?? options[0];
+    return this.i18n.t(option.label).toLocaleLowerCase(this.i18n.locale());
+  }
+
+  typeKey(activity: Activity): AppMessageKey {
+    return `activities.activity.${activity.type}`;
+  }
+
   statusKey(activity: Activity): AppMessageKey {
     return activity.status === 'cancelled'
       ? 'activities.status.cancelled'
@@ -535,9 +222,31 @@ export class ActivitiesPage implements OnInit {
         ? 'common.status.completed'
         : 'common.status.open';
   }
-  priorityKey(activity: Activity): AppMessageKey {
-    return `activities.priority.${activity.priority ?? 'normal'}` as AppMessageKey;
+
+  typeIcon(type: ActivityType): IconName {
+    const icons: Record<ActivityType, IconName> = {
+      task: 'activity',
+      call: 'phone',
+      meeting: 'users',
+      note: 'file',
+    };
+    return icons[type];
   }
+
+  caption(activity: Activity): string {
+    const firstLine = activity.body?.split('\n', 1)[0]?.trim();
+    if (firstLine) return firstLine;
+    return activity.relatedType ? this.i18n.t(`activities.related.${activity.relatedType}`) : '';
+  }
+
+  assigneeName(activity: Activity): string | null {
+    return activity.assigneeId ? (this.memberNames().get(activity.assigneeId) ?? null) : null;
+  }
+
+  initialsOf(name: string): string {
+    return initials(name);
+  }
+
   isOverdue(activity: Activity): boolean {
     return (
       activity.status === 'open' &&
@@ -545,45 +254,102 @@ export class ActivitiesPage implements OnInit {
       new Date(activity.dueAt!).getTime() < Date.now()
     );
   }
-  isDueToday(activity: Activity): boolean {
-    return Boolean(activity.dueAt) && this.sameDay(new Date(activity.dueAt!), new Date());
+
+  /** Calendar days between today and the due date, in the workspace time zone. */
+  dueOffset(activity: Activity): number | null {
+    if (!activity.dueAt) return null;
+    return this.dayDistance(new Date(), new Date(activity.dueAt));
   }
-  private sameDay(left: Date, right: Date): boolean {
-    return (
-      left.getFullYear() === right.getFullYear() &&
-      left.getMonth() === right.getMonth() &&
-      left.getDate() === right.getDate()
-    );
+
+  dueLabel(activity: Activity): string {
+    if (!activity.dueAt) return this.i18n.t('activities.filters.noDueDate');
+    const date = new Date(activity.dueAt);
+    const offset = this.dueOffset(activity)!;
+    const time = this.i18n.date(date, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const showTime = time !== '00:00' && !(this.isOverdue(activity) && offset < 0);
+    let day: string;
+    if (Math.abs(offset) <= 1) {
+      day = new Intl.RelativeTimeFormat(this.i18n.locale(), { numeric: 'auto' }).format(
+        offset,
+        'day',
+      );
+    } else {
+      const sameYear =
+        this.dayFormat().format(date).slice(0, 4) ===
+        this.dayFormat().format(new Date()).slice(0, 4);
+      day = this.i18n.date(date, {
+        day: 'numeric',
+        month: 'long',
+        ...(sameYear ? {} : { year: 'numeric' }),
+      });
+    }
+    return showTime ? `${day}, ${time}` : day;
   }
+
   resetFilters(): void {
+    this.query.set('');
+    this.mine.set(false);
+    this.typeFilter.set('all');
     this.statusFilter.set('all');
     this.priorityFilter.set('all');
     this.dueFilter.set('all');
   }
+
   openCreate(): void {
-    this.model.set({ type: 'task', title: '', body: '', dueAt: '', priority: 'normal' });
+    this.model.set(emptyModel());
+    this.createError.set(null);
     this.createOpen.set(true);
+    focusAfterNextRender(this.injector, () => this.titleInput()?.nativeElement);
   }
+
   closeCreate(): void {
     this.createOpen.set(false);
+    focusAfterNextRender(this.injector, () => this.createTrigger()?.nativeElement);
   }
+
+  @HostListener('document:keydown.escape')
+  closeCreateFromKeyboard(): void {
+    if (this.createOpen()) this.closeCreate();
+  }
+
   toggleAssignments(activity: Activity): void {
     this.selectedTaskId.update((current) => (current === activity.id ? null : activity.id));
   }
+
   async create(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    this.createError.set(null);
     if (this.activityForm().invalid()) {
-      this.activityForm().markAsTouched();
+      this.activityForm.title().markAsTouched();
       return;
     }
     const value = this.model();
-    await this.store.create({
-      type: value.type,
-      title: value.title.trim(),
-      body: value.body.trim() || null,
-      priority: value.priority,
-      dueAt: value.dueAt ? new Date(value.dueAt).toISOString() : null,
-    });
-    this.closeCreate();
+    try {
+      await this.store.create({
+        type: value.type,
+        title: value.title.trim(),
+        body: value.body.trim() || null,
+        priority: value.priority,
+        assigneeId: value.assigneeId || null,
+        dueAt: value.dueAt ? new Date(value.dueAt).toISOString() : null,
+      });
+      this.closeCreate();
+    } catch (error) {
+      this.createError.set(apiErrorMessage(this.i18n, error, 'validation'));
+    }
+  }
+
+  private isDueThisWeek(activity: Activity): boolean {
+    const offset = this.dueOffset(activity);
+    if (offset === null) return false;
+    const weekday =
+      (new Date(`${this.dayFormat().format(new Date())}T12:00:00Z`).getUTCDay() + 6) % 7;
+    return offset >= -weekday && offset <= 6 - weekday;
+  }
+
+  private dayDistance(from: Date, to: Date): number {
+    const start = Date.parse(`${this.dayFormat().format(from)}T00:00:00Z`);
+    const end = Date.parse(`${this.dayFormat().format(to)}T00:00:00Z`);
+    return Math.round((end - start) / DAY_MS);
   }
 }

@@ -34,7 +34,7 @@ test("captures real application portfolio views", async ({
   });
   await capture(page, testInfo, "tasks-workspace", "/activities", async () => {
     await expect(page.locator(".activity-list")).toBeVisible();
-    await expect(page.locator(".task-insights")).toBeVisible();
+    await expect(page.locator(".task-row").first()).toBeVisible();
   });
   await capture(page, testInfo, "calendar-workspace", "/calendar", async () => {
     await expect(page.locator(".calendar-workspace")).toBeVisible();
