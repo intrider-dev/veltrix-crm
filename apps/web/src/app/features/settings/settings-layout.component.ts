@@ -82,10 +82,12 @@ const groups: readonly SettingsNavGroup[] = [
                 @for (item of group.items; track item.path) {
                   <li>
                     <a
+                      #link
                       [routerLink]="item.path"
                       routerLinkActive="selected"
                       ariaCurrentWhenActive="page"
                       [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+                      (isActiveChange)="$event && reveal(link)"
                       >{{ i18n.t(item.key) }}</a
                     >
                   </li>
@@ -173,7 +175,8 @@ const groups: readonly SettingsNavGroup[] = [
         grid-template-columns: minmax(0, 1fr);
       }
       .settings-nav {
-        position: static;
+        position: relative;
+        top: auto;
         flex-direction: row;
         gap: var(--space-4);
         overflow-x: auto;
@@ -213,4 +216,13 @@ export class SettingsLayoutComponent {
       }))
       .filter((group) => group.items.length > 0),
   );
+
+  /** Keeps the selected section visible when the navigation collapses into a scrolling strip. */
+  reveal(link: HTMLElement): void {
+    const strip = link.closest('nav');
+    if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+    queueMicrotask(() =>
+      strip.scrollTo({ left: link.offsetLeft - strip.clientWidth / 2 + link.offsetWidth / 2 }),
+    );
+  }
 }
