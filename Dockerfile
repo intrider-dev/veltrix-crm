@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 ARG NODE_IMAGE=node:24.15.0-bookworm-slim
-ARG GO_IMAGE=golang:1.26.5-bookworm
+ARG GO_IMAGE=golang:1.26.11-bookworm
 ARG POSTGRES_IMAGE=postgres:18.4-bookworm
 
 FROM ${NODE_IMAGE} AS web-deps

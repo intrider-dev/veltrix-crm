@@ -2,7 +2,7 @@ module github.com/veltrixcrm/veltrix-crm/apps/api
 
 go 1.26.0
 
-toolchain go1.26.5
+toolchain go1.26.11
 
 require (
 	github.com/emersion/go-imap v1.2.1
