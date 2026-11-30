@@ -195,7 +195,7 @@ type SortKey = 'amount' | 'close';
           <span class="count">{{ deleteQuestion() }}</span>
           <span class="divider" aria-hidden="true"></span>
           <button type="button" class="action danger" (click)="deleteChecked()">
-            {{ i18n.t('common.action.delete') }}
+            <app-icon name="trash" />{{ i18n.t('common.action.delete') }}
           </button>
           <button type="button" class="action" (click)="confirmDelete.set(false)">
             {{ i18n.t('common.action.cancel') }}
@@ -233,7 +233,7 @@ type SortKey = 'amount' | 'close';
           }
           @if (permissions.allows('deals.delete')) {
             <button type="button" class="action danger" (click)="confirmDelete.set(true)">
-              {{ i18n.t('common.action.delete') }}
+              <app-icon name="trash" />{{ i18n.t('common.action.delete') }}
             </button>
           }
         }

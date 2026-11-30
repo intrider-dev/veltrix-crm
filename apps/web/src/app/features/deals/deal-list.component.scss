@@ -296,8 +296,15 @@ tr.overdue:not(.selected) .close time {
       cursor: not-allowed;
     }
   }
+  // Text keeps full contrast on the inverse bar; the red icon marks the destructive action.
   .danger {
-    color: var(--color-status-critical);
+    gap: var(--space-2);
+
+    app-icon {
+      width: var(--size-icon-sm);
+      height: var(--size-icon-sm);
+      color: var(--color-status-critical);
+    }
   }
   .clear {
     width: var(--size-control-sm);
