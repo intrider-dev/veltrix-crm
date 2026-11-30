@@ -95,18 +95,28 @@ export class PipelineSettingsStore {
     direction: -1 | 1,
   ): Promise<void> {
     const index = pipeline.stages.findIndex((item) => item.id === stage.id);
-    const destination = index + direction;
-    if (index < 0 || destination < 0 || destination >= pipeline.stages.length) return;
+    await this.moveStageTo(pipeline, index, index + direction);
+  }
+
+  /** Moves a stage to a new position; the list updates at once and rolls back on error. */
+  async moveStageTo(pipeline: PipelineRecord, from: number, to: number): Promise<void> {
+    const count = pipeline.stages.length;
+    if (from === to || from < 0 || to < 0 || from >= count || to >= count) return;
     const reordered = [...pipeline.stages];
-    [reordered[index], reordered[destination]] = [reordered[destination], reordered[index]];
-    await this.mutate(async (workspaceId) => {
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    const setStages = (stages: readonly PipelineStageRecord[]) =>
+      this.pipelines.update((items) =>
+        items.map((item) => (item.id === pipeline.id ? { ...item, stages: [...stages] } : item)),
+      );
+    setStages(reordered);
+    const saved = await this.mutate(async (workspaceId) => {
       const stages = await this.api.reorderPipelineStages(workspaceId, pipeline.id, {
         stages: reordered.map((item) => ({ id: item.id, version: item.version })),
       });
-      this.pipelines.update((items) =>
-        items.map((item) => (item.id === pipeline.id ? { ...item, stages } : item)),
-      );
+      setStages(stages);
     });
+    if (!saved) setStages(pipeline.stages);
   }
 
   private replacePipeline(updated: PipelineRecord): void {
