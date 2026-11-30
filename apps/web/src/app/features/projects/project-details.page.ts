@@ -1,9 +1,22 @@
-import type { OnInit } from '@angular/core';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { FormField, form, required } from '@angular/forms/signals';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { NgTemplateOutlet } from '@angular/common';
+import type { ElementRef, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  HostListener,
+  Injector,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormField, form, maxLength, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 
@@ -13,10 +26,14 @@ import type {
   ProjectAssignmentInput,
   ProjectInput,
 } from '../../core/api/api.types';
+import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
 import { AttachmentPanelComponent } from '../../shared/attachments/attachment-panel.component';
+import type { IconName } from '../../shared/icon/icon.component';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { daysFromToday, pluralKey } from './plural-key';
 import { ProjectDetailsStore } from './project-details.store';
 
 interface ProjectEditorModel {
@@ -24,13 +41,15 @@ interface ProjectEditorModel {
   readonly description: string;
   readonly status: ProjectInput['status'];
   readonly visibility: ProjectInput['visibility'];
+  readonly ownerUserId: string;
   readonly plannedStartDate: string;
   readonly targetEndDate: string;
 }
 
-interface ProjectTaskModel {
-  readonly title: string;
-  readonly body: string;
+type EntryType = Activity['type'];
+
+interface EntryModel {
+  readonly text: string;
   readonly dueAt: string;
   readonly assigneeId: string;
   readonly priority: 'low' | 'normal' | 'high';
@@ -42,318 +61,39 @@ interface AssignmentEditorModel {
   readonly subjectId: string;
 }
 
+type ProjectTab = 'tasks' | 'feed' | 'files';
+
+const ACTIVITY_PAGE_LIMIT = 100;
+const TITLE_LIMIT = 200;
+const ENTRY_ICONS: Record<EntryType, IconName> = {
+  task: 'activity',
+  call: 'phone',
+  meeting: 'users',
+  note: 'file',
+};
+
+function emptyEntry(): EntryModel {
+  return { text: '', dueAt: '', assigneeId: '', priority: 'normal' };
+}
+
 @Component({
   selector: 'app-project-details-page',
   imports: [
     AttachmentPanelComponent,
+    CdkTrapFocus,
     ErrorPanelComponent,
     FormField,
     IconComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
+    NgTemplateOutlet,
     RouterLink,
   ],
   providers: [ProjectDetailsStore],
-  template: `
-    <div class="page project-details">
-      <a class="back-link" routerLink="/projects"
-        ><app-icon name="back" />{{ i18n.t('projects.back') }}</a
-      >
-
-      @if (store.loading()) {
-        <div class="panel skeleton hero-skeleton"></div>
-      } @else if (store.error() && !store.project()) {
-        <app-error-panel [error]="store.error()" (retry)="load()" />
-      } @else if (store.project(); as project) {
-        <header class="panel project-hero">
-          <span class="project-mark" aria-hidden="true"><app-icon name="project" /></span>
-          <div>
-            <p class="eyebrow">{{ i18n.t('projects.title') }}</p>
-            <h1>{{ project.name }}</h1>
-            <p>{{ project.description || '—' }}</p>
-          </div>
-          <span class="status-pill">{{ i18n.t(statusKey(project.status)) }}</span>
-        </header>
-
-        @if (store.conflict()) {
-          <section class="conflict" role="alert">
-            <span>{{ i18n.t('projects.error.conflict') }}</span>
-            <button mat-button type="button" (click)="load()">
-              {{ i18n.t('common.action.retry') }}
-            </button>
-          </section>
-        }
-        @if (store.error()) {
-          <app-error-panel [error]="store.error()" (retry)="load()" />
-        }
-
-        <div class="project-layout">
-          <div class="main-stack">
-            <section class="panel section-panel" aria-labelledby="project-overview-title">
-              <header>
-                <h2 id="project-overview-title">{{ i18n.t('projects.overview') }}</h2>
-              </header>
-              <form class="project-form" (submit)="save($event)">
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('common.field.name') }}</mat-label
-                  ><input matInput [formField]="projectForm.name"
-                /></mat-form-field>
-                <mat-form-field appearance="outline"
-                  ><mat-label>{{ i18n.t('projects.description') }}</mat-label
-                  ><textarea matInput rows="3" [formField]="projectForm.description"></textarea>
-                </mat-form-field>
-                <div class="form-grid">
-                  <label class="native-field"
-                    ><span>{{ i18n.t('common.field.status') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('common.field.status')"
-                      [formField]="projectForm.status"
-                    >
-                      <mat-option value="planned">{{
-                        i18n.t('projects.status.planned')
-                      }}</mat-option>
-                      <mat-option value="active">{{ i18n.t('projects.status.active') }}</mat-option>
-                      <mat-option value="on_hold">{{
-                        i18n.t('projects.status.on_hold')
-                      }}</mat-option>
-                      <mat-option value="completed">{{
-                        i18n.t('projects.status.completed')
-                      }}</mat-option>
-                      <mat-option value="archived">{{
-                        i18n.t('projects.status.archived')
-                      }}</mat-option>
-                    </mat-select></label
-                  >
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.visibility.workspace') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('projects.visibility.workspace')"
-                      [formField]="projectForm.visibility"
-                    >
-                      <mat-option value="workspace">
-                        {{ i18n.t('projects.visibility.workspace') }}
-                      </mat-option>
-                      <mat-option value="restricted">
-                        {{ i18n.t('projects.visibility.restricted') }}
-                      </mat-option>
-                    </mat-select></label
-                  >
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.plannedStart') }}</span
-                    ><input type="date" [formField]="projectForm.plannedStartDate"
-                  /></label>
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.targetEnd') }}</span
-                    ><input type="date" [formField]="projectForm.targetEndDate"
-                  /></label>
-                </div>
-                @if (project.capabilities.canEdit) {
-                  <div class="form-actions">
-                    <button mat-flat-button type="submit" [disabled]="store.saving()">
-                      {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
-                    </button>
-                  </div>
-                }
-              </form>
-            </section>
-
-            <section class="panel section-panel task-section" aria-labelledby="project-tasks-title">
-              <header>
-                <h2 id="project-tasks-title">{{ i18n.t('projects.tasks.title') }}</h2>
-              </header>
-              @if (project.capabilities.canEdit) {
-                <form class="task-form" (submit)="addTask($event)">
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('projects.tasks.titleField') }}</mat-label
-                    ><input matInput [formField]="taskForm.title"
-                  /></mat-form-field>
-                  <mat-form-field appearance="outline"
-                    ><mat-label>{{ i18n.t('projects.tasks.body') }}</mat-label
-                    ><textarea matInput rows="2" [formField]="taskForm.body"></textarea>
-                  </mat-form-field>
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.tasks.due') }}</span
-                    ><input type="datetime-local" [formField]="taskForm.dueAt"
-                  /></label>
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.tasks.assignee') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('projects.tasks.assignee')"
-                      [formField]="taskForm.assigneeId"
-                    >
-                      <mat-option value="">—</mat-option>
-                      @for (member of store.members(); track member.id) {
-                        <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
-                      }
-                    </mat-select></label
-                  >
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.tasks.priority.title') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('projects.tasks.priority.title')"
-                      [formField]="taskForm.priority"
-                    >
-                      <mat-option value="low">{{
-                        i18n.t('projects.tasks.priority.low')
-                      }}</mat-option>
-                      <mat-option value="normal">{{
-                        i18n.t('projects.tasks.priority.normal')
-                      }}</mat-option>
-                      <mat-option value="high">{{
-                        i18n.t('projects.tasks.priority.high')
-                      }}</mat-option>
-                    </mat-select></label
-                  >
-                  <div class="form-actions">
-                    <button mat-flat-button type="submit" [disabled]="store.saving()">
-                      <app-icon name="add" />{{ i18n.t('projects.tasks.add') }}
-                    </button>
-                  </div>
-                </form>
-              }
-              <div class="task-list">
-                @for (task of store.activities(); track task.id) {
-                  <article [class.completed]="task.status === 'completed'">
-                    <span class="task-check" aria-hidden="true">{{
-                      task.status === 'completed' ? '✓' : ''
-                    }}</span>
-                    <div>
-                      <h3>{{ task.title }}</h3>
-                      @if (task.body) {
-                        <p>{{ task.body }}</p>
-                      }
-                      <footer>
-                        <span>{{ i18n.t(taskStatusKey(task)) }}</span>
-                        @if (task.dueAt) {
-                          <time [attr.datetime]="task.dueAt">{{
-                            i18n.date(task.dueAt, { dateStyle: 'medium', timeStyle: 'short' })
-                          }}</time>
-                        }
-                      </footer>
-                    </div>
-                    @if (
-                      task.type === 'task' && task.status === 'open' && project.capabilities.canEdit
-                    ) {
-                      <button mat-button type="button" (click)="completeTask(task)">
-                        {{ i18n.t('projects.tasks.complete') }}
-                      </button>
-                    }
-                  </article>
-                } @empty {
-                  <div class="empty-state">{{ i18n.t('projects.tasks.empty') }}</div>
-                }
-              </div>
-            </section>
-
-            <app-attachment-panel entityType="project" [entityId]="project.id" />
-          </div>
-
-          <aside class="side-stack">
-            <section class="panel section-panel" aria-labelledby="project-team-title">
-              <header>
-                <h2 id="project-team-title">{{ i18n.t('projects.assignments.title') }}</h2>
-              </header>
-              <ul class="assignment-list">
-                @for (assignment of store.assignments(); track assignment.id) {
-                  <li>
-                    <span class="avatar">{{ initials(assignment.displayName) }}</span>
-                    <div>
-                      <strong>{{ assignment.displayName }}</strong
-                      ><small
-                        >{{ i18n.t(assignmentKindKey(assignment)) }} ·
-                        {{ i18n.t(assignmentSubjectKey(assignment)) }}</small
-                      >
-                    </div>
-                    @if (project.capabilities.canManage) {
-                      <button mat-button type="button" (click)="removeAssignment(assignment.id)">
-                        {{ i18n.t('common.action.delete') }}
-                      </button>
-                    }
-                  </li>
-                } @empty {
-                  <li class="empty-state">{{ i18n.t('projects.assignments.empty') }}</li>
-                }
-              </ul>
-              @if (project.capabilities.canManage) {
-                <form class="assignment-form" (submit)="addAssignment($event)">
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.assignments.kind') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('projects.assignments.kind')"
-                      [formField]="assignmentForm.kind"
-                    >
-                      <mat-option value="responsible">
-                        {{ i18n.t('projects.assignments.responsible') }}
-                      </mat-option>
-                      <mat-option value="watcher">{{
-                        i18n.t('projects.assignments.watcher')
-                      }}</mat-option>
-                    </mat-select></label
-                  >
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.assignments.subject') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('projects.assignments.subject')"
-                      [formField]="assignmentForm.subjectType"
-                      (selectionChange)="
-                        assignmentModel.update((value) => ({ ...value, subjectId: '' }))
-                      "
-                    >
-                      <mat-option value="user">{{
-                        i18n.t('projects.assignments.user')
-                      }}</mat-option>
-                      <mat-option value="department">
-                        {{ i18n.t('projects.assignments.department') }}
-                      </mat-option>
-                    </mat-select></label
-                  >
-                  <label class="native-field"
-                    ><span>{{ i18n.t('projects.assignments.subject') }}</span
-                    ><mat-select
-                      panelClass="crm-select-panel"
-                      [aria-label]="i18n.t('projects.assignments.subject')"
-                      [formField]="assignmentForm.subjectId"
-                    >
-                      <mat-option value="">—</mat-option>
-                      @if (assignmentModel().subjectType === 'user') {
-                        @for (member of store.members(); track member.id) {
-                          <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
-                        }
-                      } @else {
-                        @for (department of store.departments(); track department.id) {
-                          <mat-option [value]="department.id">{{ department.name }}</mat-option>
-                        }
-                      }
-                    </mat-select></label
-                  >
-                  <button mat-stroked-button type="submit" [disabled]="store.saving()">
-                    <app-icon name="add" />{{ i18n.t('projects.assignments.add') }}
-                  </button>
-                </form>
-              }
-            </section>
-
-            @if (project.capabilities.canManage) {
-              <section class="panel danger-zone">
-                <p>{{ i18n.t('projects.deleteConfirm') }}</p>
-                <button mat-button type="button" class="danger-action" (click)="deleteProject()">
-                  {{ i18n.t('projects.delete') }}
-                </button>
-              </section>
-            }
-          </aside>
-        </div>
-      }
-    </div>
-  `,
+  templateUrl: './project-details.page.html',
   styleUrl: './project-details.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -362,24 +102,33 @@ export class ProjectDetailsPage implements OnInit {
   readonly store = inject(ProjectDetailsStore);
   readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+
+  readonly tabs: readonly ProjectTab[] = ['tasks', 'feed', 'files'];
+  readonly entryTypes: readonly EntryType[] = ['note', 'call', 'meeting', 'task'];
+  readonly tab = signal<ProjectTab>('tasks');
+  readonly entryType = signal<EntryType>('note');
+  readonly editOpen = signal(false);
+  readonly teamFormOpen = signal(false);
+  readonly editTrigger = viewChild<ElementRef<HTMLButtonElement>>('editTrigger');
+  readonly editNameInput = viewChild<ElementRef<HTMLInputElement>>('editNameInput');
 
   readonly projectModel = signal<ProjectEditorModel>({
     name: '',
     description: '',
     status: 'planned',
     visibility: 'workspace',
+    ownerUserId: '',
     plannedStartDate: '',
     targetEndDate: '',
   });
-  readonly projectForm = form(this.projectModel, (schema) => required(schema.name));
-  readonly taskModel = signal<ProjectTaskModel>({
-    title: '',
-    body: '',
-    dueAt: '',
-    assigneeId: '',
-    priority: 'normal',
+  readonly projectForm = form(this.projectModel, (schema) => {
+    required(schema.name);
+    maxLength(schema.name, 200);
+    maxLength(schema.description, 20_000);
   });
-  readonly taskForm = form(this.taskModel, (schema) => required(schema.title));
+  readonly entryModel = signal<EntryModel>(emptyEntry());
+  readonly entryForm = form(this.entryModel, (schema) => required(schema.text));
   readonly assignmentModel = signal<AssignmentEditorModel>({
     kind: 'responsible',
     subjectType: 'user',
@@ -387,114 +136,281 @@ export class ProjectDetailsPage implements OnInit {
   });
   readonly assignmentForm = form(this.assignmentModel, (schema) => required(schema.subjectId));
 
+  readonly memberNames = computed(
+    () => new Map(this.store.members().map((member) => [member.userId, member.displayName])),
+  );
+  readonly tasks = computed(() => this.store.activities().filter((item) => item.type === 'task'));
+  readonly openTasks = computed(() =>
+    this.tasks()
+      .filter((item) => item.status === 'open')
+      .sort((a, b) => (a.dueAt ?? '9999').localeCompare(b.dueAt ?? '9999')),
+  );
+  readonly doneTasks = computed(() =>
+    this.tasks()
+      .filter((item) => item.status !== 'open')
+      .sort((a, b) => (b.completedAt ?? b.occurredAt).localeCompare(a.completedAt ?? a.occurredAt)),
+  );
+  readonly feed = computed(() =>
+    this.store
+      .activities()
+      .filter((item) => item.type !== 'task')
+      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)),
+  );
+  readonly progress = computed(() => {
+    if (this.store.activities().length >= ACTIVITY_PAGE_LIMIT) return null;
+    const counted = this.tasks().filter((item) => item.status !== 'cancelled');
+    return {
+      done: counted.filter((item) => item.status === 'completed').length,
+      total: counted.length,
+    };
+  });
+  readonly dueDays = computed(() => {
+    const project = this.store.project();
+    return project?.targetEndDate ? daysFromToday(project.targetEndDate) : null;
+  });
+  readonly ownerName = computed(() => {
+    const ownerId = this.store.project()?.ownerUserId;
+    return ownerId ? (this.memberNames().get(ownerId) ?? null) : null;
+  });
+  readonly isClosed = computed(() => {
+    const status = this.store.project()?.status;
+    return status === 'completed' || status === 'archived';
+  });
+
   ngOnInit(): void {
     void this.load();
   }
 
   async load(): Promise<void> {
     await this.store.load(this.id());
-    const project = this.store.project();
-    if (project)
-      this.projectModel.set({
-        name: project.name,
-        description: project.description,
-        status: project.status,
-        visibility: project.visibility,
-        plannedStartDate: project.plannedStartDate ?? '',
-        targetEndDate: project.targetEndDate ?? '',
-      });
+    this.resetEditor();
+  }
+
+  plural(base: string, count: number): AppMessageKey {
+    return pluralKey(this.i18n.locale(), base, count);
+  }
+
+  statusKey(status: ProjectInput['status']): AppMessageKey {
+    return `projects.status.${status}`;
+  }
+
+  visibilityKey(visibility: ProjectInput['visibility']): AppMessageKey {
+    return `projects.visibility.${visibility}`;
+  }
+
+  tabKey(tab: ProjectTab): AppMessageKey {
+    return `projects.tab.${tab}`;
+  }
+
+  tabCount(tab: ProjectTab): number | null {
+    if (tab === 'tasks') return this.tasks().length;
+    if (tab === 'feed') return this.feed().length;
+    return null;
+  }
+
+  entryTypeKey(type: EntryType): AppMessageKey {
+    return `activities.activity.${type}`;
+  }
+
+  entryIcon(type: EntryType): IconName {
+    return ENTRY_ICONS[type];
+  }
+
+  percent(done: number, total: number): number {
+    return total > 0 ? Math.round((done / total) * 100) : 0;
+  }
+
+  longDate(value: string): string {
+    const date = new Date(`${value.slice(0, 10)}T12:00:00`);
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return new Intl.DateTimeFormat(this.i18n.locale(), {
+      day: 'numeric',
+      month: 'long',
+      ...(sameYear ? {} : { year: 'numeric' }),
+    }).format(date);
+  }
+
+  shortDate(value: string): string {
+    const date = new Date(value);
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    return this.i18n.date(date, {
+      day: 'numeric',
+      month: 'short',
+      ...(sameYear ? {} : { year: 'numeric' }),
+    });
+  }
+
+  memberName(userId: string | null | undefined): string | null {
+    return userId ? (this.memberNames().get(userId) ?? null) : null;
+  }
+
+  assignmentKindKey(assignment: ProjectAssignment): AppMessageKey {
+    return assignment.kind === 'responsible'
+      ? 'projects.assignments.responsible'
+      : 'projects.assignments.watcher';
+  }
+
+  selectTab(tab: ProjectTab): void {
+    this.tab.set(tab);
+  }
+
+  onTabKeydown(event: KeyboardEvent): void {
+    const index = this.tabs.indexOf(this.tab());
+    const count = this.tabs.length;
+    const targets: Record<string, number> = {
+      ArrowRight: (index + 1) % count,
+      ArrowLeft: (index - 1 + count) % count,
+      Home: 0,
+      End: count - 1,
+    };
+    const next = targets[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    this.tab.set(this.tabs[next]);
+    const list = (event.currentTarget as HTMLElement).parentElement;
+    list?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  }
+
+  openEdit(): void {
+    this.resetEditor();
+    this.editOpen.set(true);
+    focusAfterNextRender(this.injector, () => this.editNameInput()?.nativeElement);
+  }
+
+  closeEdit(): void {
+    this.editOpen.set(false);
+    focusAfterNextRender(this.injector, () => this.editTrigger()?.nativeElement);
+  }
+
+  @HostListener('document:keydown.escape')
+  closeEditFromKeyboard(): void {
+    if (this.editOpen()) this.closeEdit();
   }
 
   async save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (this.projectForm().invalid()) {
-      this.projectForm().markAsTouched();
+      this.projectForm.name().markAsTouched();
       return;
     }
     const value = this.projectModel();
-    await this.store.save({
-      name: value.name.trim(),
-      description: value.description.trim(),
-      status: value.status,
-      visibility: value.visibility,
-      plannedStartDate: value.plannedStartDate || null,
-      targetEndDate: value.targetEndDate || null,
-      ownerUserId: this.store.project()?.ownerUserId ?? null,
-    });
+    try {
+      await this.store.save({
+        name: value.name.trim(),
+        description: value.description.trim(),
+        status: value.status,
+        visibility: value.visibility,
+        plannedStartDate: value.plannedStartDate || null,
+        targetEndDate: value.targetEndDate || null,
+        ownerUserId: value.ownerUserId || null,
+      });
+      this.closeEdit();
+    } catch {
+      // The store exposes the error and the conflict banner.
+    }
   }
 
-  async addTask(event: SubmitEvent): Promise<void> {
+  async setStatus(status: ProjectInput['status']): Promise<void> {
+    const project = this.store.project();
+    if (!project) return;
+    try {
+      await this.store.save({
+        name: project.name,
+        description: project.description,
+        status,
+        visibility: project.visibility,
+        plannedStartDate: project.plannedStartDate ?? null,
+        targetEndDate: project.targetEndDate ?? null,
+        ownerUserId: project.ownerUserId ?? null,
+      });
+      this.resetEditor();
+    } catch {
+      // The store exposes the error and the conflict banner.
+    }
+  }
+
+  async submitEntry(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (this.taskForm().invalid()) {
-      this.taskForm().markAsTouched();
+    const value = this.entryModel();
+    const text = value.text.trim();
+    if (!text) {
+      this.entryForm.text().markAsTouched();
       return;
     }
-    const value = this.taskModel();
-    await this.store.addTask({
-      type: 'task',
-      title: value.title.trim(),
-      body: value.body.trim() || null,
-      relatedType: 'project',
-      relatedId: this.id(),
-      assigneeId: value.assigneeId || null,
-      priority: value.priority,
-      dueAt: value.dueAt ? new Date(value.dueAt).toISOString() : null,
-    });
-    this.taskModel.set({ title: '', body: '', dueAt: '', assigneeId: '', priority: 'normal' });
+    const [firstLine, ...rest] = text.split('\n');
+    const title = firstLine.trim().slice(0, TITLE_LIMIT);
+    const overflow = firstLine.trim().length > TITLE_LIMIT ? firstLine.trim() : '';
+    const body = (overflow ? [overflow, ...rest] : rest).join('\n').trim();
+    const type = this.entryType();
+    try {
+      await this.store.addActivity({
+        type,
+        title,
+        body: body || null,
+        relatedType: 'project',
+        relatedId: this.id(),
+        assigneeId: type === 'task' ? value.assigneeId || null : null,
+        priority: type === 'task' ? value.priority : 'normal',
+        dueAt: type === 'task' && value.dueAt ? new Date(value.dueAt).toISOString() : null,
+      });
+      this.entryModel.set(emptyEntry());
+      if (type !== 'task' && this.tab() === 'tasks') this.tab.set('feed');
+    } catch {
+      // The store exposes the error.
+    }
   }
 
   async completeTask(task: Activity): Promise<void> {
-    await this.store.completeTask(task);
+    try {
+      await this.store.completeTask(task);
+    } catch {
+      // The store exposes the error.
+    }
   }
 
   async addAssignment(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (this.assignmentForm().invalid()) {
-      this.assignmentForm().markAsTouched();
+      this.assignmentForm.subjectId().markAsTouched();
       return;
     }
-    const value = this.assignmentModel();
-    await this.store.addAssignment(value);
-    this.assignmentModel.update((current) => ({ ...current, subjectId: '' }));
+    try {
+      await this.store.addAssignment(this.assignmentModel());
+      this.assignmentModel.update((current) => ({ ...current, subjectId: '' }));
+    } catch {
+      // The store exposes the error and the conflict banner.
+    }
   }
 
   async removeAssignment(id: string): Promise<void> {
-    await this.store.removeAssignment(id);
+    try {
+      await this.store.removeAssignment(id);
+    } catch {
+      // The store exposes the error and the conflict banner.
+    }
   }
 
   async deleteProject(): Promise<void> {
     if (!window.confirm(this.i18n.t('projects.deleteConfirm'))) return;
-    await this.store.remove();
-    await this.router.navigateByUrl('/projects');
+    try {
+      await this.store.remove();
+      await this.router.navigateByUrl('/projects');
+    } catch {
+      // The store exposes the error.
+    }
   }
 
-  statusKey(status: ProjectInput['status']): `projects.status.${ProjectInput['status']}` {
-    return `projects.status.${status}`;
-  }
-  taskStatusKey(task: Activity): 'projects.tasks.status.completed' | 'projects.tasks.status.open' {
-    return task.status === 'completed'
-      ? 'projects.tasks.status.completed'
-      : 'projects.tasks.status.open';
-  }
-  assignmentKindKey(
-    assignment: ProjectAssignment,
-  ): 'projects.assignments.responsible' | 'projects.assignments.watcher' {
-    return assignment.kind === 'responsible'
-      ? 'projects.assignments.responsible'
-      : 'projects.assignments.watcher';
-  }
-  assignmentSubjectKey(
-    assignment: ProjectAssignment,
-  ): 'projects.assignments.user' | 'projects.assignments.department' {
-    return assignment.subjectType === 'user'
-      ? 'projects.assignments.user'
-      : 'projects.assignments.department';
-  }
-  initials(name: string): string {
-    return name
-      .split(/\s+/u)
-      .slice(0, 2)
-      .map((part) => part.slice(0, 1).toUpperCase())
-      .join('');
+  private resetEditor(): void {
+    const project = this.store.project();
+    if (!project) return;
+    this.projectModel.set({
+      name: project.name,
+      description: project.description,
+      status: project.status,
+      visibility: project.visibility,
+      ownerUserId: project.ownerUserId ?? '',
+      plannedStartDate: project.plannedStartDate ?? '',
+      targetEndDate: project.targetEndDate ?? '',
+    });
   }
 }

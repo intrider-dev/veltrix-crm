@@ -1,0 +1,578 @@
+<div class="l-page project-details">
+  @if (store.loading() && !store.project()) {
+    <div class="detail-skeleton" aria-busy="true">
+      <span class="skeleton skeleton-back"></span>
+      <span class="skeleton skeleton-title"></span>
+      <span class="skeleton skeleton-facts"></span>
+      <span class="skeleton skeleton-body"></span>
+    </div>
+  } @else if (store.error() && !store.project()) {
+    <a class="c-button c-button-ghost c-button-sm back-link" routerLink="/projects"
+      ><app-icon name="back" />{{ i18n.t('projects.title') }}</a
+    >
+    <app-error-panel [error]="store.error()" (retry)="load()" />
+  } @else if (store.project(); as project) {
+    <header class="detail-header">
+      <div class="top-row">
+        <a
+          class="c-button c-button-ghost c-button-sm back-link"
+          routerLink="/projects"
+          [attr.aria-label]="i18n.t('projects.back')"
+          ><app-icon name="back" />{{ i18n.t('projects.title') }}</a
+        >
+        <div class="header-actions">
+          @if (project.capabilities.canEdit) {
+            <button #editTrigger class="c-button" type="button" (click)="openEdit()">
+              {{ i18n.t('projects.edit') }}
+            </button>
+            @if (isClosed()) {
+              <button
+                class="c-button c-button-primary"
+                type="button"
+                [disabled]="store.saving()"
+                [attr.aria-busy]="store.saving()"
+                (click)="setStatus('active')"
+              >
+                {{ i18n.t('projects.reopen') }}
+              </button>
+            } @else {
+              <button
+                class="c-button c-button-primary"
+                type="button"
+                [disabled]="store.saving()"
+                [attr.aria-busy]="store.saving()"
+                (click)="setStatus('completed')"
+              >
+                {{ i18n.t('projects.complete') }}
+              </button>
+            }
+          }
+          @if (project.capabilities.canManage) {
+            <button
+              class="c-button icon-only"
+              type="button"
+              [matMenuTriggerFor]="moreMenu"
+              [attr.aria-label]="i18n.t('projects.moreActions')"
+            >
+              <app-icon name="ellipsis" />
+            </button>
+            <mat-menu #moreMenu="matMenu" xPosition="before">
+              @if (project.status !== 'archived') {
+                <button mat-menu-item type="button" (click)="setStatus('archived')">
+                  <app-icon name="archive" />{{ i18n.t('projects.archive') }}
+                </button>
+              }
+              <button mat-menu-item type="button" class="danger-item" (click)="deleteProject()">
+                <app-icon name="trash" />{{ i18n.t('projects.delete') }}
+              </button>
+            </mat-menu>
+          }
+        </div>
+      </div>
+      <div class="title-group">
+        <h1>{{ project.name }}</h1>
+        @if (project.description) {
+          <p class="description">{{ project.description }}</p>
+        }
+      </div>
+    </header>
+
+    @if (store.conflict()) {
+      <section class="conflict" role="alert">
+        <span>{{ i18n.t('projects.error.conflict') }}</span>
+        <button class="c-button c-button-sm" type="button" (click)="load()">
+          {{ i18n.t('common.action.retry') }}
+        </button>
+      </section>
+    } @else if (store.error()) {
+      <app-error-panel [error]="store.error()" (retry)="load()" />
+    }
+
+    <section class="facts" [attr.aria-label]="i18n.t('projects.overview')">
+      <div class="fact">
+        <span class="fact-label">{{ i18n.t('projects.fact.progress') }}</span>
+        @if (progress(); as value) {
+          @if (value.total > 0) {
+            <strong class="fact-value tabular"
+              >{{ percent(value.done, value.total) }}&nbsp;%</strong
+            >
+            <span class="fact-sub tabular">{{
+              i18n.t(plural('projects.fact.progressSub', value.total), {
+                done: value.done,
+                total: value.total,
+              })
+            }}</span>
+          } @else {
+            <strong class="fact-value">—</strong>
+            <span class="fact-sub">{{ i18n.t('projects.fact.noTasks') }}</span>
+          }
+        } @else {
+          <strong class="fact-value">—</strong>
+        }
+      </div>
+      <div class="fact">
+        <span class="fact-label">{{ i18n.t('projects.fact.due') }}</span>
+        @if (project.targetEndDate) {
+          <strong class="fact-value">
+            <time [attr.datetime]="project.targetEndDate">{{
+              longDate(project.targetEndDate)
+            }}</time>
+          </strong>
+          @if (!isClosed() && dueDays() !== null) {
+            @if (dueDays()! > 0) {
+              <span class="fact-sub">{{
+                i18n.t(plural('projects.fact.dueIn', dueDays()!), { count: dueDays()! })
+              }}</span>
+            } @else if (dueDays() === 0) {
+              <span class="fact-sub">{{ i18n.t('projects.fact.dueToday') }}</span>
+            } @else {
+              <span class="fact-sub text-critical">{{
+                i18n.t(plural('projects.fact.overdue', -dueDays()!), { count: -dueDays()! })
+              }}</span>
+            }
+          }
+        } @else {
+          <strong class="fact-value">—</strong>
+          <span class="fact-sub">{{ i18n.t('projects.fact.noDue') }}</span>
+        }
+      </div>
+      <div class="fact">
+        <span class="fact-label">{{ i18n.t('common.field.status') }}</span>
+        <strong class="fact-value">{{ i18n.t(statusKey(project.status)) }}</strong>
+        <span class="fact-sub">{{ i18n.t(visibilityKey(project.visibility)) }}</span>
+      </div>
+      <div class="fact">
+        <span class="fact-label">{{ i18n.t('projects.owner.title') }}</span>
+        <strong class="fact-value">{{ ownerName() ?? i18n.t('projects.owner.none') }}</strong>
+      </div>
+    </section>
+
+    <div class="detail-workspace">
+      <section class="activity-column">
+        <div class="tabs" role="tablist" [attr.aria-label]="i18n.t('projects.overview')">
+          @for (item of tabs; track item) {
+            <button
+              type="button"
+              role="tab"
+              class="tab"
+              [id]="'project-tab-' + item"
+              [attr.aria-selected]="tab() === item"
+              [attr.aria-controls]="'project-panel-' + item"
+              [attr.tabindex]="tab() === item ? 0 : -1"
+              (click)="selectTab(item)"
+              (keydown)="onTabKeydown($event)"
+            >
+              {{ i18n.t(tabKey(item)) }}
+              @if (tabCount(item) !== null) {
+                <span class="tab-count tabular">{{ tabCount(item) }}</span>
+              }
+            </button>
+          }
+        </div>
+
+        <div
+          class="tab-panel"
+          role="tabpanel"
+          [id]="'project-panel-' + tab()"
+          [attr.aria-labelledby]="'project-tab-' + tab()"
+        >
+          @if (tab() !== 'files' && project.capabilities.canEdit) {
+            <form class="composer" (submit)="submitEntry($event)" novalidate>
+              <label class="visually-hidden" for="project-entry-text">{{
+                i18n.t('projects.composer.label')
+              }}</label>
+              <textarea
+                id="project-entry-text"
+                rows="1"
+                [placeholder]="i18n.t('projects.composer.placeholder')"
+                [formField]="entryForm.text"
+              ></textarea>
+              @if (entryType() === 'task') {
+                <div class="task-fields">
+                  <mat-form-field appearance="outline"
+                    ><mat-label>{{ i18n.t('projects.tasks.due') }}</mat-label
+                    ><input matInput type="datetime-local" [formField]="entryForm.dueAt"
+                  /></mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>{{ i18n.t('projects.tasks.assignee') }}</mat-label>
+                    <mat-select panelClass="crm-select-panel" [formField]="entryForm.assigneeId">
+                      <mat-option value="">{{ i18n.t('projects.owner.none') }}</mat-option>
+                      @for (member of store.members(); track member.id) {
+                        <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>{{ i18n.t('projects.tasks.priority.title') }}</mat-label>
+                    <mat-select panelClass="crm-select-panel" [formField]="entryForm.priority">
+                      <mat-option value="low">{{
+                        i18n.t('projects.tasks.priority.low')
+                      }}</mat-option>
+                      <mat-option value="normal">{{
+                        i18n.t('projects.tasks.priority.normal')
+                      }}</mat-option>
+                      <mat-option value="high">{{
+                        i18n.t('projects.tasks.priority.high')
+                      }}</mat-option>
+                    </mat-select>
+                  </mat-form-field>
+                </div>
+              }
+              <div class="composer-toolbar">
+                <div
+                  class="entry-types"
+                  role="radiogroup"
+                  [attr.aria-label]="i18n.t('projects.composer.type')"
+                >
+                  @for (type of entryTypes; track type) {
+                    <button
+                      type="button"
+                      role="radio"
+                      class="c-button c-button-ghost c-button-sm entry-type"
+                      [attr.aria-checked]="entryType() === type"
+                      (click)="entryType.set(type)"
+                    >
+                      <app-icon [name]="entryIcon(type)" />{{ i18n.t(entryTypeKey(type)) }}
+                    </button>
+                  }
+                </div>
+                <button
+                  class="c-button"
+                  type="submit"
+                  [disabled]="store.saving()"
+                  [attr.aria-busy]="store.saving()"
+                >
+                  {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+                </button>
+              </div>
+            </form>
+          }
+
+          @switch (tab()) {
+            @case ('tasks') {
+              @if (tasks().length === 0) {
+                <p class="list-empty">{{ i18n.t('projects.tasks.empty') }}</p>
+              }
+              @if (openTasks().length > 0) {
+                <section class="item-group" aria-labelledby="group-open">
+                  <h2 class="group-label" id="group-open">{{ i18n.t('projects.group.open') }}</h2>
+                  @for (task of openTasks(); track task.id) {
+                    <ng-container
+                      *ngTemplateOutlet="
+                        item;
+                        context: { $implicit: task, canEdit: project.capabilities.canEdit }
+                      "
+                    />
+                  }
+                </section>
+              }
+              @if (doneTasks().length > 0) {
+                <section class="item-group" aria-labelledby="group-done">
+                  <h2 class="group-label" id="group-done">{{ i18n.t('projects.group.done') }}</h2>
+                  @for (task of doneTasks(); track task.id) {
+                    <ng-container
+                      *ngTemplateOutlet="item; context: { $implicit: task, canEdit: false }"
+                    />
+                  }
+                </section>
+              }
+            }
+            @case ('feed') {
+              @for (entry of feed(); track entry.id) {
+                <ng-container
+                  *ngTemplateOutlet="item; context: { $implicit: entry, canEdit: false }"
+                />
+              } @empty {
+                <p class="list-empty">{{ i18n.t('projects.feed.empty') }}</p>
+              }
+            }
+            @case ('files') {
+              <app-attachment-panel entityType="project" [entityId]="project.id" />
+            }
+          }
+        </div>
+      </section>
+
+      <aside class="details-column">
+        <section class="detail-section" aria-labelledby="project-facts-title">
+          <header class="section-header">
+            <h2 id="project-facts-title">{{ i18n.t('projects.side.project') }}</h2>
+            @if (project.capabilities.canEdit) {
+              <button
+                class="c-button c-button-ghost c-button-sm"
+                type="button"
+                (click)="openEdit()"
+              >
+                {{ i18n.t('projects.edit') }}
+              </button>
+            }
+          </header>
+          <dl class="field-list">
+            <div class="field">
+              <dt>{{ i18n.t('projects.plannedStart') }}</dt>
+              <dd>{{ project.plannedStartDate ? longDate(project.plannedStartDate) : '—' }}</dd>
+            </div>
+            <div class="field">
+              <dt>{{ i18n.t('projects.targetEnd') }}</dt>
+              <dd>{{ project.targetEndDate ? longDate(project.targetEndDate) : '—' }}</dd>
+            </div>
+            <div class="field">
+              <dt>{{ i18n.t('common.field.status') }}</dt>
+              <dd>{{ i18n.t(statusKey(project.status)) }}</dd>
+            </div>
+            <div class="field">
+              <dt>{{ i18n.t('projects.visibility.title') }}</dt>
+              <dd>{{ i18n.t(visibilityKey(project.visibility)) }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="detail-section" aria-labelledby="project-team-title">
+          <header class="section-header">
+            <h2 id="project-team-title">{{ i18n.t('projects.side.team') }}</h2>
+          </header>
+          <ul class="field-list team-list">
+            @if (ownerName(); as owner) {
+              <li class="field">
+                <span class="field-key">{{ owner }}</span>
+                <span class="field-value">{{ i18n.t('projects.owner.title') }}</span>
+              </li>
+            }
+            @for (assignment of store.assignments(); track assignment.id) {
+              <li class="field">
+                <span class="field-key">{{ assignment.displayName }}</span>
+                <span class="field-value">
+                  {{ i18n.t(assignmentKindKey(assignment)) }}
+                  @if (assignment.subjectType === 'department') {
+                    <small>{{ i18n.t('projects.assignments.department') }}</small>
+                  }
+                </span>
+                @if (project.capabilities.canManage) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="remove-button"
+                    [disabled]="store.saving()"
+                    [attr.aria-label]="
+                      i18n.t('projects.assignments.remove', { name: assignment.displayName })
+                    "
+                    (click)="removeAssignment(assignment.id)"
+                  >
+                    <app-icon name="close" />
+                  </button>
+                }
+              </li>
+            } @empty {
+              @if (!ownerName()) {
+                <li class="field empty-field">{{ i18n.t('projects.assignments.empty') }}</li>
+              }
+            }
+          </ul>
+          @if (project.capabilities.canManage) {
+            @if (teamFormOpen()) {
+              <form class="assignment-form" (submit)="addAssignment($event)" novalidate>
+                <mat-form-field appearance="outline">
+                  <mat-label>{{ i18n.t('projects.assignments.kind') }}</mat-label>
+                  <mat-select panelClass="crm-select-panel" [formField]="assignmentForm.kind">
+                    <mat-option value="responsible">{{
+                      i18n.t('projects.assignments.responsible')
+                    }}</mat-option>
+                    <mat-option value="watcher">{{
+                      i18n.t('projects.assignments.watcher')
+                    }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>{{ i18n.t('projects.assignments.subjectType') }}</mat-label>
+                  <mat-select
+                    panelClass="crm-select-panel"
+                    [formField]="assignmentForm.subjectType"
+                    (selectionChange)="
+                      assignmentModel.update((value) => ({ ...value, subjectId: '' }))
+                    "
+                  >
+                    <mat-option value="user">{{ i18n.t('projects.assignments.user') }}</mat-option>
+                    <mat-option value="department">{{
+                      i18n.t('projects.assignments.department')
+                    }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>{{ i18n.t('projects.assignments.subject') }}</mat-label>
+                  <mat-select panelClass="crm-select-panel" [formField]="assignmentForm.subjectId">
+                    @if (assignmentModel().subjectType === 'user') {
+                      @for (member of store.members(); track member.id) {
+                        <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
+                      }
+                    } @else {
+                      @for (department of store.departments(); track department.id) {
+                        <mat-option [value]="department.id">{{ department.name }}</mat-option>
+                      }
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <div class="assignment-actions">
+                  <button
+                    class="c-button c-button-ghost"
+                    type="button"
+                    (click)="teamFormOpen.set(false)"
+                  >
+                    {{ i18n.t('common.action.cancel') }}
+                  </button>
+                  <button class="c-button" type="submit" [disabled]="store.saving()">
+                    {{ i18n.t('projects.assignments.add') }}
+                  </button>
+                </div>
+              </form>
+            } @else {
+              <button
+                class="c-button c-button-ghost c-button-sm add-member"
+                type="button"
+                (click)="teamFormOpen.set(true)"
+              >
+                <app-icon name="add" />{{ i18n.t('projects.assignments.add') }}
+              </button>
+            }
+          }
+        </section>
+      </aside>
+    </div>
+
+    <ng-template #item let-entry let-canEdit="canEdit">
+      <article
+        class="activity-item"
+        [class.done]="entry.status !== 'open' && entry.type === 'task'"
+      >
+        <span class="item-icon" aria-hidden="true"
+          ><app-icon [name]="entryIcon(entry.type)"
+        /></span>
+        <div class="item-text">
+          <div class="title-row">
+            <h3>{{ entry.title }}</h3>
+            @if (entry.type === 'task' ? entry.dueAt : entry.occurredAt; as when) {
+              <time class="tabular" [attr.datetime]="when">{{ shortDate(when) }}</time>
+            }
+          </div>
+          @if (entry.body) {
+            <p class="item-body">{{ entry.body }}</p>
+          }
+          <p class="item-meta">
+            @if (entry.type !== 'task') {
+              <span>{{ i18n.t(entryTypeKey(entry.type)) }}</span>
+            }
+            @if (memberName(entry.assigneeId); as assignee) {
+              <span>{{ assignee }}</span>
+            }
+            @if (entry.type === 'task' && entry.status === 'cancelled') {
+              <span>{{ i18n.t('activities.status.cancelled') }}</span>
+            }
+          </p>
+        </div>
+        @if (canEdit && entry.type === 'task' && entry.status === 'open') {
+          <button
+            class="c-button c-button-ghost c-button-sm complete-button"
+            type="button"
+            [disabled]="store.saving()"
+            [attr.aria-label]="i18n.t('projects.tasks.completeNamed', { title: entry.title })"
+            (click)="completeTask(entry)"
+          >
+            <app-icon name="check" />{{ i18n.t('projects.tasks.complete') }}
+          </button>
+        }
+      </article>
+    </ng-template>
+  }
+</div>
+
+@if (editOpen()) {
+  <button
+    class="entity-drawer-scrim"
+    type="button"
+    (click)="closeEdit()"
+    [attr.aria-label]="i18n.t('common.action.close')"
+  ></button>
+  <aside
+    class="entity-create-drawer project-drawer"
+    role="dialog"
+    aria-modal="true"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+    aria-labelledby="project-edit-title"
+  >
+    <header>
+      <h2 id="project-edit-title">{{ i18n.t('projects.editTitle') }}</h2>
+      <button
+        mat-icon-button
+        type="button"
+        (click)="closeEdit()"
+        [attr.aria-label]="i18n.t('common.action.close')"
+      >
+        <app-icon name="close" />
+      </button>
+    </header>
+    <form class="entity-create-form" (submit)="save($event)" novalidate>
+      <div class="entity-create-body">
+        @if (store.conflict()) {
+          <div class="form-error" role="alert">{{ i18n.t('projects.error.conflict') }}</div>
+        }
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('common.field.name') }}</mat-label
+          ><input #editNameInput matInput [formField]="projectForm.name"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('projects.description') }}</mat-label
+          ><textarea matInput rows="4" [formField]="projectForm.description"></textarea>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('common.field.status') }}</mat-label>
+          <mat-select panelClass="crm-select-panel" [formField]="projectForm.status">
+            <mat-option value="planned">{{ i18n.t('projects.status.planned') }}</mat-option>
+            <mat-option value="active">{{ i18n.t('projects.status.active') }}</mat-option>
+            <mat-option value="on_hold">{{ i18n.t('projects.status.on_hold') }}</mat-option>
+            <mat-option value="completed">{{ i18n.t('projects.status.completed') }}</mat-option>
+            <mat-option value="archived">{{ i18n.t('projects.status.archived') }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('projects.owner.title') }}</mat-label>
+          <mat-select panelClass="crm-select-panel" [formField]="projectForm.ownerUserId">
+            <mat-option value="">{{ i18n.t('projects.owner.none') }}</mat-option>
+            @for (member of store.members(); track member.id) {
+              <mat-option [value]="member.userId">{{ member.displayName }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('projects.visibility.title') }}</mat-label>
+          <mat-select panelClass="crm-select-panel" [formField]="projectForm.visibility">
+            <mat-option value="workspace">{{ i18n.t('projects.visibility.workspace') }}</mat-option>
+            <mat-option value="restricted">{{
+              i18n.t('projects.visibility.restricted')
+            }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('projects.plannedStart') }}</mat-label
+          ><input matInput type="date" [formField]="projectForm.plannedStartDate"
+        /></mat-form-field>
+        <mat-form-field appearance="outline"
+          ><mat-label>{{ i18n.t('projects.targetEnd') }}</mat-label
+          ><input matInput type="date" [formField]="projectForm.targetEndDate"
+        /></mat-form-field>
+      </div>
+      <footer class="entity-create-actions">
+        <button class="c-button" type="button" (click)="closeEdit()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button
+          class="c-button c-button-primary"
+          type="submit"
+          [disabled]="store.saving()"
+          [attr.aria-busy]="store.saving()"
+        >
+          {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+        </button>
+      </footer>
+    </form>
+  </aside>
+}

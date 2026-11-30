@@ -105,7 +105,7 @@ export class ProjectDetailsStore {
     );
   }
 
-  async addTask(body: CreateActivity): Promise<void> {
+  async addActivity(body: CreateActivity): Promise<void> {
     const workspaceId = this.workspace.id();
     if (!workspaceId) return;
     await this.mutate(async () => {
