@@ -1,0 +1,227 @@
+:host {
+  display: block;
+}
+
+.notifications-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 768fr) minmax(0, 344fr);
+  align-items: start;
+  column-gap: var(--space-12);
+  row-gap: var(--space-8);
+}
+
+.notification-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.notification-group {
+  display: flex;
+  flex-direction: column;
+
+  h2 {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+  }
+}
+
+.notification {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto 20px;
+  align-items: start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--color-border-subtle);
+}
+
+.icon-wrap {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: var(--radius-xs);
+  color: var(--color-text-primary);
+  background: var(--color-bg-sunken);
+
+  app-icon {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+
+  &.critical {
+    color: var(--color-text-on-critical);
+    background: var(--color-status-critical);
+  }
+}
+
+.notification-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.notification-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.notification-title {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+}
+
+@media (hover: hover) {
+  a.notification-title:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+.notification:not(.unread) .notification-title {
+  font-weight: 400;
+}
+
+.notification-meta,
+.notification-time {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.notification-time {
+  white-space: nowrap;
+}
+
+.notification-state {
+  display: flex;
+  justify-content: center;
+}
+
+/* The unread dot is also the mark-as-read control; the hit area stays 40 px. */
+.mark-read {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin: -14px -10px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .mark-read:hover {
+    background: var(--color-bg-hover);
+  }
+}
+
+.unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-brand-signal);
+}
+
+.list-empty {
+  margin: 0;
+  padding-block: var(--space-6);
+  border-block: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.load-more {
+  align-self: flex-start;
+}
+
+.skeleton-row {
+  height: 52px;
+}
+
+.notifications-side,
+.side-section {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.section-head {
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--color-border-strong);
+
+  h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5rem;
+  }
+}
+
+.side-section .c-segment {
+  align-self: flex-start;
+}
+
+.live-status {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .notifications-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notifications-side {
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .notification {
+    grid-template-columns: 32px minmax(0, 1fr) 20px;
+  }
+
+  .notification-time {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .notification-state {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+/* The shared page header does not wrap yet; keep the title readable on narrow screens. */
+@media (max-width: 760px) {
+  .l-page-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+
+    .l-page-text {
+      flex: 1 1 100%;
+    }
+
+    .l-page-actions {
+      flex-wrap: wrap;
+    }
+  }
+}

@@ -1,0 +1,116 @@
+<div class="l-page">
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ i18n.t('common.nav.notifications') }}</h1>
+      <p class="tabular">{{ summary() }}</p>
+    </div>
+    <div class="l-page-actions">
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="unreadCount() === 0 && !store.nextCursor()"
+        (click)="store.markAllRead()"
+      >
+        <app-icon name="checks" />{{ i18n.t('notifications.markAllRead') }}
+      </button>
+    </div>
+  </header>
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.load()" />
+  }
+
+  <div class="notifications-workspace">
+    <section
+      class="notification-list"
+      [attr.aria-busy]="store.loading()"
+      [attr.aria-label]="i18n.t('common.nav.notifications')"
+    >
+      @if (store.loading() && store.items().length === 0) {
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+      } @else if (store.items().length === 0) {
+        <p class="list-empty">
+          {{ i18n.t(store.unreadOnly() ? 'notifications.emptyUnread' : 'notifications.empty') }}
+        </p>
+      } @else {
+        @for (group of groups(); track group.key) {
+          <div class="notification-group">
+            <h2>{{ group.label }}</h2>
+            @for (item of group.items; track item.id) {
+              <article class="notification" [class.unread]="!item.readAt">
+                <span class="icon-wrap" [class.critical]="critical(item)" aria-hidden="true">
+                  <app-icon [name]="icon(item)" />
+                </span>
+                <div class="notification-text">
+                  @if (entityLink(item); as link) {
+                    <a class="notification-title" [routerLink]="link">{{ message(item) }}</a>
+                  } @else {
+                    <p class="notification-title">{{ message(item) }}</p>
+                  }
+                  @if (meta(item); as metaText) {
+                    <span class="notification-meta">{{ metaText }}</span>
+                  }
+                </div>
+                <time class="notification-time tabular" [attr.datetime]="item.createdAt">{{
+                  time(item)
+                }}</time>
+                <span class="notification-state">
+                  @if (!item.readAt) {
+                    <button
+                      type="button"
+                      class="mark-read"
+                      [attr.aria-label]="i18n.t('notifications.markRead')"
+                      [title]="i18n.t('notifications.markRead')"
+                      (click)="store.markRead(item)"
+                    >
+                      <span class="unread-dot" aria-hidden="true"></span>
+                    </button>
+                  }
+                </span>
+              </article>
+            }
+          </div>
+        }
+      }
+      @if (store.nextCursor()) {
+        <button
+          class="c-button load-more"
+          type="button"
+          [disabled]="store.loading()"
+          (click)="store.load(false)"
+        >
+          {{ i18n.t('notifications.loadMore') }}
+        </button>
+      }
+    </section>
+
+    <aside class="notifications-side">
+      <section class="side-section" aria-labelledby="notifications-show">
+        <header class="section-head">
+          <h2 id="notifications-show">{{ i18n.t('notifications.show') }}</h2>
+        </header>
+        <div class="c-segment" role="group" [attr.aria-label]="i18n.t('notifications.show')">
+          <button
+            type="button"
+            [class.selected]="!store.unreadOnly()"
+            [attr.aria-pressed]="!store.unreadOnly()"
+            (click)="setUnread(false)"
+          >
+            {{ i18n.t('notifications.all') }}
+          </button>
+          <button
+            type="button"
+            [class.selected]="store.unreadOnly()"
+            [attr.aria-pressed]="store.unreadOnly()"
+            (click)="setUnread(true)"
+          >
+            {{ i18n.t('notifications.unread') }}
+          </button>
+        </div>
+        <p class="live-status" role="status">{{ i18n.t('notifications.live') }}</p>
+      </section>
+    </aside>
+  </div>
+</div>
