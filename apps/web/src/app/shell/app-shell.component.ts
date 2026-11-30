@@ -14,9 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatSelectModule } from '@angular/material/select';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { productConfig } from '@veltrix-crm/product-config';
 import {
@@ -38,11 +36,10 @@ import type { AppMessageKey } from '../core/i18n/app-message-key';
 import { I18nService } from '../core/i18n/i18n.service';
 import { NetworkStatusService } from '../core/network/network-status.service';
 import { NotificationRealtimeService } from '../core/notifications/notification-realtime.service';
-import { AppearanceStore } from '../core/preferences/appearance.store';
+import { AppearanceStore, type ThemePreference } from '../core/preferences/appearance.store';
 import { WorkspaceStore } from '../core/workspace/workspace.store';
 import { ChatDockComponent } from '../features/chat/chat-dock.component';
 import { focusAfterNextRender } from '../shared/a11y/focus-after-render';
-import { BrandLogoComponent } from '../shared/brand/brand-logo.component';
 import { ToastViewportComponent } from '../shared/feedback/toast-viewport.component';
 import { IconComponent, type IconName } from '../shared/icon/icon.component';
 
@@ -54,16 +51,39 @@ interface NavItem {
   readonly permission?: Permission;
 }
 
+interface NavGroup {
+  readonly id: 'work' | 'more' | 'admin';
+  readonly items: readonly NavItem[];
+}
+
+interface ResultGroup {
+  readonly key: AppMessageKey;
+  readonly items: readonly { readonly result: SearchResult; readonly index: number }[];
+}
+
+const resultGroupKeys: Record<SearchResult['entityType'], AppMessageKey> = {
+  deal: 'web.search.groupDeals',
+  company: 'web.search.groupPeople',
+  contact: 'web.search.groupPeople',
+  lead: 'web.search.groupLeads',
+  note: 'web.search.groupNotes',
+};
+
+const resultIcons: Record<SearchResult['entityType'], IconName> = {
+  deal: 'deal',
+  company: 'building',
+  contact: 'contact',
+  lead: 'lead',
+  note: 'file',
+};
+
 @Component({
   selector: 'app-shell',
   imports: [
     CdkTrapFocus,
     ChatDockComponent,
-    BrandLogoComponent,
     IconComponent,
-    MatButtonModule,
     MatMenuModule,
-    MatSelectModule,
     RouterLink,
     RouterLinkActive,
     RouterOutlet,
@@ -71,139 +91,168 @@ interface NavItem {
   ],
   template: `
     <a class="skip-link" href="#main-content">{{ i18n.t('common.app.skipToContent') }}</a>
-    <div
-      class="shell"
-      [class.nav-collapsed]="collapsed()"
-      [class.mobile-open]="mobileOpen()"
-      [class.dark-theme]="darkTheme()"
-    >
-      <header class="topbar">
-        <button
-          #mobileMenu
-          mat-icon-button
-          type="button"
-          class="mobile-menu"
-          aria-controls="primary-navigation"
-          [attr.aria-expanded]="mobileOpen()"
-          (click)="openMobileNavigation()"
-          [attr.aria-label]="i18n.t('web.shell.openNavigation')"
-        >
-          <app-icon name="menu" />
-        </button>
-        <a routerLink="/dashboard" class="mobile-wordmark" [attr.aria-label]="product.productName">
-          <app-brand-logo size="small" />
-        </a>
-
-        <button
-          type="button"
-          class="global-search"
-          (click)="openCommandPalette()"
-          [attr.aria-label]="i18n.t('web.search.label')"
-        >
-          <app-icon name="search" />
-          <span>{{ i18n.t('web.shell.searchPlaceholder') }}</span>
-          <kbd>{{ i18n.t('web.shell.commandShortcut') }}</kbd>
-        </button>
-
-        <button
-          mat-button
-          type="button"
-          [matMenuTriggerFor]="accountMenu"
-          class="account-button"
-          [attr.aria-label]="
-            i18n.t('web.shell.signedInAs', { name: auth.user()?.displayName ?? '' })
-          "
-        >
-          <span class="account-content">
-            <span class="avatar" aria-hidden="true">{{ initials() }}</span>
-            <span class="account-name">{{ auth.user()?.displayName }}</span>
-          </span>
-        </button>
-        <mat-menu #accountMenu="matMenu" class="account-menu">
-          <button mat-menu-item type="button" routerLink="/settings/security">
-            {{ i18n.t('settings.settings.security') }}
-          </button>
-          <button mat-menu-item type="button" routerLink="/workspace/new">
-            {{ i18n.t('settings.settings.newWorkspace') }}
-          </button>
-          <button mat-menu-item type="button" routerLink="/settings">
-            {{ i18n.t('common.nav.settings') }}
-          </button>
-          <button mat-menu-item type="button" class="account-menu__logout" (click)="logout()">
-            <app-icon name="logout" />
-            <span>{{ i18n.t('auth.logout.submit') }}</span>
-          </button>
-        </mat-menu>
-      </header>
-
+    <div class="shell" [class.nav-collapsed]="collapsed()" [class.mobile-open]="mobileOpen()">
       <aside
         id="primary-navigation"
-        class="sidebar"
+        class="rail theme-dark"
         [cdkTrapFocus]="mobileViewport() && mobileOpen()"
         [attr.aria-label]="i18n.t('web.shell.navigation')"
         [attr.aria-hidden]="mobileViewport() && !mobileOpen() ? 'true' : null"
         [attr.inert]="mobileViewport() && !mobileOpen() ? '' : null"
       >
-        <div class="sidebar-head">
-          <a routerLink="/dashboard" class="wordmark" [attr.aria-label]="product.productName">
-            <app-brand-logo />
-          </a>
+        <div class="rail-head">
+          @if (workspace.active(); as activeWorkspace) {
+            <button
+              type="button"
+              class="workspace-trigger"
+              [matMenuTriggerFor]="workspaceMenu"
+              [disabled]="workspaceSwitching()"
+              [attr.aria-label]="
+                i18n.t('web.shell.switchWorkspace', { name: activeWorkspace.name })
+              "
+            >
+              <img class="mark" [src]="product.logoPath" alt="" width="28" height="28" />
+              <span class="workspace-text">
+                <span class="t-heading-sm">{{ brandName }}</span>
+                <span class="t-caption-md secondary workspace-name">{{
+                  activeWorkspace.name
+                }}</span>
+              </span>
+              <app-icon name="chevronDown" class="workspace-chevron" />
+            </button>
+          } @else {
+            <a routerLink="/workspace/new" class="workspace-trigger">
+              <img class="mark" [src]="product.logoPath" alt="" width="28" height="28" />
+              <span class="workspace-text">
+                <span class="t-heading-sm">{{ brandName }}</span>
+                <span class="t-caption-md secondary">{{
+                  i18n.t('settings.settings.newWorkspace')
+                }}</span>
+              </span>
+            </a>
+          }
           <button
             #mobileNavClose
             cdkFocusInitial
-            mat-icon-button
             type="button"
-            class="mobile-sidebar-close"
+            class="icon-button rail-close"
             (click)="closeMobileNavigation()"
             [attr.aria-label]="i18n.t('web.shell.closeNavigation')"
           >
             <app-icon name="close" />
           </button>
         </div>
-        <div class="workspace-control">
-          @if (workspace.active(); as activeWorkspace) {
-            <mat-select
-              class="workspace-select"
-              panelClass="workspace-select-panel"
-              disableOptionCentering
-              [value]="activeWorkspace.id"
-              [disabled]="workspaceSwitching()"
-              (selectionChange)="switchWorkspace($event.value)"
-              [aria-label]="i18n.t('common.nav.workspace')"
+
+        <mat-menu #workspaceMenu="matMenu" class="perspective-menu workspace-menu">
+          <span class="menu-label">{{ i18n.t('web.shell.workspaces') }}</span>
+          @for (item of workspace.workspaces(); track item.id) {
+            <button
+              mat-menu-item
+              type="button"
+              class="rich-option"
+              [class.selected]="item.id === workspace.id()"
+              [attr.aria-current]="item.id === workspace.id() ? 'true' : null"
+              (click)="switchWorkspace(item.id)"
             >
-              @for (item of workspace.workspaces(); track item.id) {
-                <mat-option [value]="item.id" [attr.title]="item.name">{{ item.name }}</mat-option>
+              <img class="mark" [src]="product.logoPath" alt="" width="28" height="28" />
+              <span class="option-text">
+                <span class="t-body-md-strong">{{ item.name }}</span>
+                <span class="t-caption-md secondary">{{ item.roleName }}</span>
+              </span>
+              @if (item.id === workspace.id()) {
+                <app-icon name="check" class="option-check" />
               }
-            </mat-select>
-          } @else {
-            <a mat-stroked-button routerLink="/workspace/new" class="workspace-empty">
-              {{ i18n.t('settings.settings.newWorkspace') }}
-            </a>
+            </button>
           }
-        </div>
-        <nav>
-          @for (item of visibleNavItems(); track item.path) {
-            <a
-              [routerLink]="item.path"
-              routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
-              [attr.aria-label]="i18n.t(item.key)"
-            >
-              <app-icon [name]="item.icon" />
-              <span>{{ i18n.t(item.key) }}</span>
-            </a>
+          <hr />
+          <a mat-menu-item routerLink="/workspace/new">
+            <app-icon name="add" /><span>{{ i18n.t('settings.settings.newWorkspace') }}</span>
+          </a>
+          <a mat-menu-item routerLink="/settings">
+            <app-icon name="settings" /><span>{{ i18n.t('web.shell.workspaceSettings') }}</span>
+          </a>
+        </mat-menu>
+
+        <nav class="rail-nav">
+          @for (group of visibleNavGroups(); track group.id) {
+            @if (group.id === 'more') {
+              <hr class="rail-divider" />
+            }
+            @if (group.id === 'admin') {
+              <span class="rail-spacer"></span>
+            }
+            <div class="nav-group">
+              @for (item of group.items; track item.path) {
+                <a
+                  class="nav-item"
+                  [routerLink]="item.path"
+                  routerLinkActive="selected"
+                  ariaCurrentWhenActive="page"
+                  [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+                  [attr.title]="collapsed() ? i18n.t(item.key) : null"
+                >
+                  <app-icon [name]="item.icon" />
+                  <span class="nav-label t-label-md">{{ i18n.t(item.key) }}</span>
+                </a>
+              }
+            </div>
           }
         </nav>
+
         <button
           type="button"
-          class="collapse-button"
-          (click)="collapsed.set(!collapsed())"
+          class="account-trigger"
+          [matMenuTriggerFor]="accountMenu"
           [attr.aria-label]="
-            i18n.t(collapsed() ? 'web.shell.expandNavigation' : 'web.shell.collapseNavigation')
+            i18n.t('web.shell.signedInAs', { name: auth.user()?.displayName ?? '' })
           "
         >
-          <app-icon name="chevron" /><span>{{ i18n.t('web.shell.collapseNavigation') }}</span>
+          <span class="avatar t-label-sm" aria-hidden="true">{{ initials() }}</span>
+          <span class="account-text">
+            <span class="t-body-md-strong">{{ auth.user()?.displayName }}</span>
+            <span class="t-caption-md secondary">{{ workspace.active()?.roleName }}</span>
+          </span>
         </button>
+        <mat-menu #accountMenu="matMenu" class="perspective-menu account-menu" yPosition="above">
+          <div class="menu-account">
+            <span class="avatar t-label-sm" aria-hidden="true">{{ initials() }}</span>
+            <span class="option-text">
+              <span class="t-body-md-strong">{{ auth.user()?.displayName }}</span>
+              <span class="t-caption-md secondary">{{ workspace.active()?.roleName }}</span>
+            </span>
+          </div>
+          <hr />
+          <a mat-menu-item routerLink="/settings/security">
+            <app-icon name="user" /><span>{{ i18n.t('web.shell.myProfile') }}</span>
+          </a>
+          <a mat-menu-item routerLink="/notifications">
+            <app-icon name="notification" /><span>{{ i18n.t('web.shell.myNotifications') }}</span>
+          </a>
+          <button mat-menu-item type="button" (click)="openCommandPalette()">
+            <app-icon name="command" /><span>{{ i18n.t('web.shell.shortcuts') }}</span>
+          </button>
+          <hr />
+          <div class="menu-theme">
+            <span class="t-body-md" [id]="themeLabelId">{{ i18n.t('web.shell.theme') }}</span>
+            <div class="segment" role="radiogroup" [attr.aria-labelledby]="themeLabelId">
+              @for (option of themeOptions; track option.value) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="segment-item t-label-md"
+                  [attr.aria-checked]="appearance.theme() === option.value"
+                  (click)="selectTheme($event, option.value)"
+                >
+                  {{ i18n.t(option.key) }}
+                </button>
+              }
+            </div>
+          </div>
+          <hr />
+          <button mat-menu-item type="button" (click)="logout()">
+            <app-icon name="logout" /><span>{{ i18n.t('auth.logout.submit') }}</span>
+          </button>
+        </mat-menu>
       </aside>
 
       <button
@@ -215,11 +264,59 @@ interface NavItem {
         [attr.aria-label]="i18n.t('web.shell.closeNavigation')"
       ></button>
 
-      <main #mainContent id="main-content" tabindex="-1" [attr.aria-busy]="workspaceSwitching()">
-        <router-outlet />
-      </main>
+      <div class="work-area">
+        <header class="top-bar">
+          <button
+            #mobileMenu
+            type="button"
+            class="icon-button mobile-menu"
+            aria-controls="primary-navigation"
+            [attr.aria-expanded]="mobileOpen()"
+            (click)="openMobileNavigation()"
+            [attr.aria-label]="i18n.t('web.shell.openNavigation')"
+          >
+            <app-icon name="menu" />
+          </button>
+          <button
+            type="button"
+            class="icon-button collapse-toggle"
+            (click)="collapsed.set(!collapsed())"
+            [attr.aria-pressed]="collapsed()"
+            [attr.aria-label]="
+              i18n.t(collapsed() ? 'web.shell.expandNavigation' : 'web.shell.collapseNavigation')
+            "
+          >
+            <app-icon name="panelLeft" />
+          </button>
+          <button
+            type="button"
+            class="global-search"
+            (click)="openCommandPalette()"
+            [attr.aria-label]="i18n.t('web.search.label')"
+          >
+            <app-icon name="search" />
+            <span class="t-body-md search-placeholder">{{
+              i18n.t('web.shell.searchPlaceholder')
+            }}</span>
+            <kbd class="t-caption-md">{{ i18n.t('web.shell.commandShortcut') }}</kbd>
+          </button>
+          <span class="top-bar-spacer"></span>
+          <a
+            class="icon-button"
+            routerLink="/notifications"
+            routerLinkActive="selected"
+            [attr.aria-label]="i18n.t('web.shell.notifications')"
+          >
+            <app-icon name="notification" />
+          </a>
+        </header>
+
+        <main #mainContent id="main-content" tabindex="-1" [attr.aria-busy]="workspaceSwitching()">
+          <router-outlet />
+        </main>
+      </div>
       @if (!network.online()) {
-        <div class="offline-indicator" role="status" aria-live="polite">
+        <div class="offline-indicator t-label-sm" role="status" aria-live="polite">
           {{ i18n.t('pwa.offline') }}
         </div>
       }
@@ -238,43 +335,67 @@ interface NavItem {
           [cdkTrapFocusAutoCapture]="true"
           [attr.aria-label]="i18n.t('web.shell.commandPalette')"
         >
-          <div class="palette-search">
+          <div class="palette-query">
             <app-icon name="search" />
             <input
               #searchInput
               type="search"
+              class="t-body-lg"
               autocomplete="off"
+              role="combobox"
+              aria-controls="palette-results"
+              aria-autocomplete="list"
+              aria-expanded="true"
+              [attr.aria-activedescendant]="activeResultId()"
               [attr.aria-label]="i18n.t('web.search.label')"
               [placeholder]="i18n.t('web.shell.searchPlaceholder')"
               (input)="search($event)"
+              (keydown)="onPaletteKeydown($event)"
             />
-            <button
-              mat-icon-button
-              type="button"
-              (click)="closeCommandPalette()"
-              [attr.aria-label]="i18n.t('common.action.close')"
-            >
-              <app-icon name="close" />
-            </button>
+            <kbd class="t-caption-md">{{ i18n.t('web.search.escape') }}</kbd>
           </div>
-          <div class="palette-results" aria-live="polite">
+          <div class="palette-results" id="palette-results" role="listbox" aria-live="polite">
             @if (searchPending()) {
-              <p>{{ i18n.t('common.result.loading') }}</p>
+              <p class="palette-note t-body-md">{{ i18n.t('common.result.loading') }}</p>
             } @else if (searchQuery().length < 2) {
-              <p>{{ i18n.t('web.search.minimum') }}</p>
+              <p class="palette-note t-body-md">{{ i18n.t('web.search.minimum') }}</p>
             } @else if (searchResults().length === 0) {
-              <p>{{ i18n.t('web.search.empty') }}</p>
+              <p class="palette-note t-body-md">{{ i18n.t('web.search.empty') }}</p>
             } @else {
-              @for (result of searchResults(); track result.entityType + result.entityId) {
-                <a [routerLink]="searchLink(result)" (click)="closeCommandPalette()">
-                  <span class="result-type">{{ i18n.t(entityTypeKey(result.entityType)) }}</span>
-                  <strong>{{ result.title }}</strong>
-                  @if (result.subtitle) {
-                    <small>{{ result.subtitle }}</small>
+              @for (group of groupedResults(); track group.key) {
+                <div class="result-group" role="group" [attr.aria-label]="i18n.t(group.key)">
+                  <span class="menu-label">{{ i18n.t(group.key) }}</span>
+                  @for (
+                    entry of group.items;
+                    track entry.result.entityType + entry.result.entityId
+                  ) {
+                    <a
+                      class="result"
+                      role="option"
+                      [id]="'palette-result-' + entry.index"
+                      [class.active]="entry.index === activeResult()"
+                      [attr.aria-selected]="entry.index === activeResult()"
+                      [routerLink]="searchLink(entry.result)"
+                      (mouseenter)="activeResult.set(entry.index)"
+                      (click)="closeCommandPalette()"
+                    >
+                      <app-icon [name]="resultIcon(entry.result)" />
+                      <span class="option-text">
+                        <span class="t-body-md-strong">{{ entry.result.title }}</span>
+                        @if (entry.result.subtitle) {
+                          <span class="t-caption-md secondary">{{ entry.result.subtitle }}</span>
+                        }
+                      </span>
+                    </a>
                   }
-                </a>
+                </div>
               }
             }
+          </div>
+          <div class="palette-footer t-caption-md">
+            <span>{{ i18n.t('web.search.hintArrows') }}</span>
+            <span>{{ i18n.t('web.search.hintEnter') }}</span>
+            <span>{{ i18n.t('web.search.hintShortcut') }}</span>
           </div>
         </div>
       </section>
@@ -302,31 +423,76 @@ export class AppShellComponent {
   readonly searchResults = signal<readonly SearchResult[]>([]);
   readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   readonly mainContent = viewChild<ElementRef<HTMLElement>>('mainContent');
-  readonly mobileMenu = viewChild<HTMLButtonElement>('mobileMenu');
-  readonly mobileNavClose = viewChild.required<HTMLButtonElement>('mobileNavClose');
+  readonly mobileMenu = viewChild<ElementRef<HTMLButtonElement>>('mobileMenu');
+  readonly mobileNavClose = viewChild.required<ElementRef<HTMLButtonElement>>('mobileNavClose');
   readonly workspaceSwitching = signal(false);
-  readonly navItems: readonly NavItem[] = [
-    { path: '/dashboard', key: 'common.nav.dashboard', icon: 'dashboard', exact: true },
-    { path: '/contacts', key: 'common.nav.contacts', icon: 'contact' },
-    { path: '/companies', key: 'common.nav.companies', icon: 'building' },
-    { path: '/leads', key: 'common.nav.leads', icon: 'lead', permission: 'leads.read' },
-    { path: '/deals', key: 'common.nav.deals', icon: 'deal', permission: 'deals.read' },
-    { path: '/projects', key: 'common.nav.projects', icon: 'project' },
-    { path: '/activities', key: 'common.nav.activities', icon: 'activity' },
-    { path: '/calendar', key: 'common.nav.calendar', icon: 'calendar' },
-    { path: '/mail', key: 'common.nav.mailbox', icon: 'mail' },
-    {
-      path: '/automations',
-      key: 'common.nav.automations',
-      icon: 'automation',
-      permission: 'settings.write',
-    },
-    { path: '/reports', key: 'common.nav.reports', icon: 'report', permission: 'reports.read' },
-    { path: '/notifications', key: 'common.nav.notifications', icon: 'notification' },
-    { path: '/settings', key: 'common.nav.settings', icon: 'settings', exact: true },
+  readonly brandName = productConfig.shortName.replace(/CRM$/, '');
+  readonly themeLabelId = 'shell-theme-label';
+  readonly themeOptions: readonly { value: ThemePreference; key: AppMessageKey }[] = [
+    { value: 'light', key: 'web.shell.themeLight' },
+    { value: 'dark', key: 'web.shell.themeDark' },
+    { value: 'system', key: 'web.shell.themeAuto' },
   ];
-  readonly visibleNavItems = computed(() =>
-    this.navItems.filter((item) => !item.permission || this.permissions.allows(item.permission)),
+  readonly navGroups: readonly NavGroup[] = [
+    {
+      id: 'work',
+      items: [
+        { path: '/dashboard', key: 'common.nav.dashboard', icon: 'dashboard', exact: true },
+        { path: '/deals', key: 'common.nav.deals', icon: 'deal', permission: 'deals.read' },
+        { path: '/projects', key: 'common.nav.projects', icon: 'project' },
+        { path: '/leads', key: 'common.nav.leads', icon: 'lead', permission: 'leads.read' },
+        { path: '/contacts', key: 'common.nav.contacts', icon: 'contact' },
+        { path: '/companies', key: 'common.nav.companies', icon: 'building' },
+        { path: '/activities', key: 'common.nav.activities', icon: 'activity' },
+        { path: '/calendar', key: 'common.nav.calendar', icon: 'calendar' },
+      ],
+    },
+    {
+      id: 'more',
+      items: [
+        { path: '/mail', key: 'common.nav.mailbox', icon: 'mail' },
+        { path: '/reports', key: 'common.nav.reports', icon: 'report', permission: 'reports.read' },
+        {
+          path: '/automations',
+          key: 'common.nav.automations',
+          icon: 'automation',
+          permission: 'settings.write',
+        },
+      ],
+    },
+    {
+      id: 'admin',
+      items: [{ path: '/settings', key: 'common.nav.settings', icon: 'settings' }],
+    },
+  ];
+  readonly visibleNavGroups = computed(() =>
+    this.navGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter(
+          (item) => !item.permission || this.permissions.allows(item.permission),
+        ),
+      }))
+      .filter((group) => group.items.length > 0),
+  );
+  readonly activeResult = signal(0);
+  readonly groupedResults = computed<readonly ResultGroup[]>(() => {
+    const groups = new Map<AppMessageKey, { result: SearchResult; index: number }[]>();
+    for (const result of this.searchResults()) {
+      const key = resultGroupKeys[result.entityType];
+      groups.set(key, [...(groups.get(key) ?? []), { result, index: 0 }]);
+    }
+    let index = 0;
+    return [...groups].map(([key, items]) => ({
+      key,
+      items: items.map((item) => ({ ...item, index: index++ })),
+    }));
+  });
+  readonly orderedResults = computed(() =>
+    this.groupedResults().flatMap((group) => group.items.map((item) => item.result)),
+  );
+  readonly activeResultId = computed(() =>
+    this.orderedResults().length ? `palette-result-${this.activeResult()}` : null,
   );
 
   private readonly api = inject(ApiClient);
@@ -381,6 +547,7 @@ export class AppShellComponent {
       )
       .subscribe((results) => {
         this.searchResults.set(results);
+        this.activeResult.set(0);
         this.searchPending.set(false);
       });
   }
@@ -412,14 +579,14 @@ export class AppShellComponent {
   openMobileNavigation(): void {
     this.mobileOpen.set(true);
     setTimeout(() => {
-      if (this.mobileOpen()) this.mobileNavClose().focus();
+      if (this.mobileOpen()) this.mobileNavClose().nativeElement.focus();
     });
   }
 
   closeMobileNavigation(): void {
     this.mobileOpen.set(false);
     setTimeout(() => {
-      if (!this.mobileOpen()) this.mobileMenu()?.focus();
+      if (!this.mobileOpen()) this.mobileMenu()?.nativeElement.focus();
     });
   }
 
@@ -458,16 +625,38 @@ export class AppShellComponent {
     }
   }
 
+  selectTheme(event: Event, theme: ThemePreference): void {
+    // Keep the account menu open so the change is visible right away.
+    event.stopPropagation();
+    this.appearance.setTheme(theme);
+  }
+
+  onPaletteKeydown(event: KeyboardEvent): void {
+    const total = this.orderedResults().length;
+    if (!total) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      this.activeResult.set((this.activeResult() + step + total) % total);
+    } else if (event.key === 'Enter') {
+      const result = this.orderedResults()[this.activeResult()];
+      if (!result) return;
+      event.preventDefault();
+      this.closeCommandPalette();
+      void this.router.navigateByUrl(this.searchLink(result));
+    }
+  }
+
+  resultIcon(result: SearchResult): IconName {
+    return resultIcons[result.entityType];
+  }
+
   searchLink(result: SearchResult): string {
     if (result.entityType === 'contact') return `/contacts/${result.entityId}`;
     if (result.entityType === 'company') return `/companies/${result.entityId}`;
     if (result.entityType === 'deal') return `/deals/${result.entityId}`;
     if (result.entityType === 'lead') return '/leads';
     return '/activities';
-  }
-
-  entityTypeKey(entityType: SearchResult['entityType']): AppMessageKey {
-    return `web.entity.${entityType}` as AppMessageKey;
   }
 
   async logout(): Promise<void> {
