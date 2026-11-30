@@ -532,6 +532,7 @@ export class AppShellComponent {
   private readonly overlayContainer = inject(OverlayContainer);
   private readonly searchTerms = new Subject<string>();
   private navCountsLoadedAt = 0;
+  private lastPath = '';
 
   constructor() {
     effect((onCleanup) => {
@@ -560,11 +561,16 @@ export class AppShellComponent {
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
-      .subscribe(() => {
+      .subscribe((event) => {
         const workspaceId = this.workspace.id();
         if (workspaceId && Date.now() - this.navCountsLoadedAt > navCountsMaxAgeMs)
           void this.refreshNavCounts(workspaceId);
         this.mobileOpen.set(false);
+        // Move focus to the page only when the page changes; query-only updates
+        // (a selected deal, a view switch) keep focus where the user is working.
+        const path = event.urlAfterRedirects.split(/[?#]/)[0];
+        if (path === this.lastPath) return;
+        this.lastPath = path;
         // The shell main element is stable across child-route navigation, so
         // it does not need an Angular after-render registration per route.
         queueMicrotask(() => this.mainContent()?.nativeElement.focus());
