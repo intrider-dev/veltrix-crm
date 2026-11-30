@@ -1,0 +1,234 @@
+<form class="l-page" (submit)="save($event)" novalidate>
+  <header class="l-page-header">
+    <div class="l-page-text">
+      <h1>{{ title() }}</h1>
+      <p>{{ summary() }}</p>
+    </div>
+    <div class="l-page-actions">
+      <button class="c-button c-button-ghost" type="button" (click)="closed.emit()">
+        <app-icon name="back" />{{ i18n.t('automations.back') }}
+      </button>
+      <button
+        mat-flat-button
+        type="submit"
+        [disabled]="store.saving()"
+        [attr.aria-busy]="store.saving()"
+      >
+        <app-icon name="check" />{{
+          i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save')
+        }}
+      </button>
+    </div>
+  </header>
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.error.set(null)" />
+  }
+
+  <div class="editor-workspace">
+    <div class="flow">
+      <section class="step" aria-labelledby="step-when">
+        <header class="step-head">
+          <span class="step-tag">{{ i18n.t('automations.step.when') }}</span>
+          <h2 id="step-when">{{ i18n.t(triggerKey(trigger())) }}</h2>
+        </header>
+        <div class="step-row">
+          <span class="word">{{ i18n.t('automations.word.event') }}</span>
+          <mat-select
+            class="crm-select value-select"
+            panelClass="crm-select-panel"
+            [aria-label]="i18n.t('automations.trigger')"
+            [value]="trigger()"
+            (selectionChange)="trigger.set($event.value)"
+          >
+            @for (item of triggers; track item) {
+              <mat-option [value]="item">{{ i18n.t(triggerKey(item)) }}</mat-option>
+            }
+          </mat-select>
+          <span class="word">{{ i18n.t('automations.word.record') }}</span>
+          <mat-select
+            class="crm-select value-select"
+            panelClass="crm-select-panel"
+            [aria-label]="i18n.t('automations.entity')"
+            [value]="entityType()"
+            (selectionChange)="entityType.set($event.value)"
+          >
+            @for (item of entities; track item) {
+              <mat-option [value]="item">{{ i18n.t(entityKey(item)) }}</mat-option>
+            }
+          </mat-select>
+        </div>
+      </section>
+
+      <span class="connector" aria-hidden="true"></span>
+
+      <section class="step" aria-labelledby="step-if">
+        <header class="step-head">
+          <span class="step-tag">{{ i18n.t('automations.step.if') }}</span>
+          <h2 id="step-if">{{ conditionTitle() }}</h2>
+        </header>
+        @for (condition of conditions(); track condition.id; let index = $index) {
+          <div class="step-row">
+            <input
+              class="value-input"
+              type="text"
+              [attr.aria-label]="i18n.t('automations.conditionField') + ' ' + (index + 1)"
+              [placeholder]="i18n.t('automations.conditionField')"
+              [value]="condition.field"
+              [attr.aria-invalid]="submitted() && fieldInvalid(condition)"
+              (input)="updateCondition(condition.id, { field: inputValue($event) })"
+            />
+            <mat-select
+              class="crm-select value-select"
+              panelClass="crm-select-panel"
+              [aria-label]="i18n.t('automations.comparator') + ' ' + (index + 1)"
+              [value]="condition.operator"
+              (selectionChange)="updateCondition(condition.id, { operator: $event.value })"
+            >
+              @for (item of comparators; track item) {
+                <mat-option [value]="item">{{ i18n.t(comparatorKey(item)) }}</mat-option>
+              }
+            </mat-select>
+            <input
+              class="value-input"
+              type="text"
+              [attr.aria-label]="i18n.t('automations.conditionValue') + ' ' + (index + 1)"
+              [placeholder]="i18n.t('automations.conditionValue')"
+              [value]="condition.value"
+              [attr.aria-invalid]="submitted() && !condition.value.trim()"
+              (input)="updateCondition(condition.id, { value: inputValue($event) })"
+            />
+            <button
+              class="icon-button"
+              type="button"
+              [attr.aria-label]="i18n.t('automations.removeCondition')"
+              [title]="i18n.t('automations.removeCondition')"
+              (click)="removeCondition(condition.id)"
+            >
+              <app-icon name="close" />
+            </button>
+          </div>
+        } @empty {
+          <p class="step-note">{{ i18n.t('automations.if.noneHint') }}</p>
+        }
+        @if (submitted() && conditionsInvalid()) {
+          <p class="field-error" role="alert">{{ i18n.t('automations.fieldsError') }}</p>
+        }
+        <button
+          class="c-button c-button-ghost c-button-sm add-button"
+          type="button"
+          (click)="addCondition()"
+        >
+          <app-icon name="add" />{{ i18n.t('automations.addCondition') }}
+        </button>
+      </section>
+
+      <span class="connector" aria-hidden="true"></span>
+
+      <section class="step" aria-labelledby="step-do">
+        <header class="step-head">
+          <span class="step-tag">{{ i18n.t('automations.step.do') }}</span>
+          <h2 id="step-do">{{ actionTitle() }}</h2>
+        </header>
+        @for (action of actions(); track action.id; let index = $index) {
+          <div class="action-block">
+            <div class="step-row">
+              <mat-select
+                class="crm-select value-select"
+                panelClass="crm-select-panel"
+                [aria-label]="i18n.t('automations.action') + ' ' + (index + 1)"
+                [value]="action.type"
+                (selectionChange)="updateAction(action.id, { type: $event.value })"
+              >
+                @for (item of actionTypes; track item) {
+                  <mat-option [value]="item">{{ i18n.t(actionKey(item)) }}</mat-option>
+                }
+              </mat-select>
+              <span class="row-spacer"></span>
+              <button
+                class="icon-button"
+                type="button"
+                [attr.aria-label]="i18n.t('automations.removeAction')"
+                [title]="i18n.t('automations.removeAction')"
+                (click)="removeAction(action.id)"
+              >
+                <app-icon name="close" />
+              </button>
+            </div>
+            <label class="params-field">
+              <span>{{ i18n.t('automations.actionParams') }}</span>
+              <textarea
+                rows="3"
+                spellcheck="false"
+                [value]="action.params"
+                [attr.aria-invalid]="submitted() && invalidActions().has(action.id)"
+                (input)="updateAction(action.id, { params: inputValue($event) })"
+              ></textarea>
+            </label>
+            @if (submitted() && invalidActions().has(action.id)) {
+              <p class="field-error" role="alert">{{ i18n.t('automations.jsonError') }}</p>
+            }
+          </div>
+        }
+        @if (submitted() && actions().length === 0) {
+          <p class="field-error" role="alert">{{ i18n.t('automations.actionsError') }}</p>
+        }
+        <button
+          class="c-button c-button-ghost c-button-sm add-button"
+          type="button"
+          (click)="addAction()"
+        >
+          <app-icon name="add" />{{ i18n.t('automations.addAction') }}
+        </button>
+      </section>
+    </div>
+
+    <aside class="editor-side">
+      <section class="side-section" aria-labelledby="rule-settings">
+        <header class="side-head">
+          <h2 id="rule-settings">{{ i18n.t('automations.editor.rule') }}</h2>
+        </header>
+        <label class="side-field">
+          <span>{{ i18n.t('common.field.name') }}</span>
+          <input
+            type="text"
+            maxlength="160"
+            [value]="name()"
+            [attr.aria-invalid]="submitted() && nameInvalid()"
+            (input)="name.set(inputValue($event))"
+          />
+        </label>
+        @if (submitted() && nameInvalid()) {
+          <p class="field-error" role="alert">{{ i18n.t('automations.nameError') }}</p>
+        }
+        <label class="side-field">
+          <span>{{ i18n.t('automations.rateLimit') }}</span>
+          <input
+            type="number"
+            min="1"
+            max="10000"
+            [value]="rateLimit()"
+            [attr.aria-invalid]="submitted() && rateInvalid()"
+            (input)="rateLimit.set(+inputValue($event))"
+          />
+        </label>
+        @if (submitted() && rateInvalid()) {
+          <p class="field-error" role="alert">{{ i18n.t('automations.rateLimitError') }}</p>
+        }
+        @if (rule(); as current) {
+          <button
+            class="switch-row"
+            type="button"
+            role="switch"
+            [attr.aria-checked]="current.enabled"
+            (click)="toggleEnabled()"
+          >
+            <span class="switch" aria-hidden="true"><span></span></span>
+            {{ i18n.t(current.enabled ? 'automations.enabled' : 'automations.disabled') }}
+          </button>
+          <p class="side-meta">{{ meta() }}</p>
+        }
+      </section>
+    </aside>
+  </div>
+</form>

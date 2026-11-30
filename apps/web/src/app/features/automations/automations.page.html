@@ -1,0 +1,81 @@
+@if (!permissions.allows('settings.write')) {
+  <div class="l-page">
+    <header class="l-page-header">
+      <div class="l-page-text">
+        <h1>{{ i18n.t('common.nav.automations') }}</h1>
+      </div>
+    </header>
+    <div class="error-panel" role="alert">{{ i18n.t('automations.permission') }}</div>
+  </div>
+} @else if (editorOpen()) {
+  <app-automation-editor [rule]="editedRule()" (closed)="closeEditor()" />
+} @else {
+  <div class="l-page">
+    <header class="l-page-header">
+      <div class="l-page-text">
+        <h1>{{ i18n.t('common.nav.automations') }}</h1>
+        @if (store.loaded()) {
+          <p class="tabular">{{ summary() }}</p>
+        }
+      </div>
+      <div class="l-page-actions">
+        <a mat-flat-button routerLink="." [queryParams]="{ rule: 'new' }">
+          <app-icon name="add" />{{ i18n.t('automations.add') }}
+        </a>
+      </div>
+    </header>
+
+    @if (store.error()) {
+      <app-error-panel [error]="store.error()" (retry)="store.load()" />
+    }
+    @if (missingRule()) {
+      <div class="error-panel" role="alert">{{ i18n.t('automations.notFound') }}</div>
+    }
+
+    <section
+      class="c-table rule-table"
+      [attr.aria-busy]="store.loading()"
+      [attr.aria-label]="i18n.t('common.nav.automations')"
+    >
+      <div class="c-table-head" aria-hidden="true">
+        <span>{{ i18n.t('automations.col.rule') }}</span>
+        <span>{{ i18n.t('automations.col.when') }}</span>
+        <span>{{ i18n.t('automations.col.does') }}</span>
+        <span>{{ i18n.t('automations.col.limit') }}</span>
+        <span></span>
+      </div>
+      @if (store.loading() && store.rules().length === 0) {
+        <div class="skeleton skeleton-row"></div>
+        <div class="skeleton skeleton-row"></div>
+      } @else {
+        @for (rule of store.rules(); track rule.id) {
+          <article class="c-table-row rule-row" [class.off]="!rule.enabled">
+            <a class="rule-name" routerLink="." [queryParams]="{ rule: rule.id }">{{
+              rule.name
+            }}</a>
+            <span>{{ whenText(rule) }}</span>
+            <span>{{ doesText(rule) }}</span>
+            <span class="t-numeric-md">{{
+              i18n.t('automations.limitValue', { count: rule.rateLimitPerHour })
+            }}</span>
+            <span class="c-cell-end">
+              <button
+                class="switch-button"
+                type="button"
+                role="switch"
+                [attr.aria-checked]="rule.enabled"
+                [attr.aria-label]="rule.name"
+                [title]="i18n.t(rule.enabled ? 'automations.enabled' : 'automations.disabled')"
+                (click)="store.toggle(rule)"
+              >
+                <span class="switch" aria-hidden="true"><span></span></span>
+              </button>
+            </span>
+          </article>
+        } @empty {
+          <p class="table-empty">{{ i18n.t('automations.empty') }}</p>
+        }
+      }
+    </section>
+  </div>
+}

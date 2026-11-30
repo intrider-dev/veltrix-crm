@@ -1425,6 +1425,22 @@ export class ApiClient {
     );
   }
 
+  updateAutomation(
+    workspaceId: string,
+    rule: AutomationRule,
+    body: AutomationRuleInput,
+  ): Promise<AutomationRule> {
+    return this.request(
+      this.http.put<AutomationRule>(
+        this.workspaceUrl(workspaceId, `automations/${rule.id}`),
+        body,
+        {
+          headers: { 'If-Match': `"${rule.version}"` },
+        },
+      ),
+    );
+  }
+
   setAutomationEnabled(
     workspaceId: string,
     rule: AutomationRule,

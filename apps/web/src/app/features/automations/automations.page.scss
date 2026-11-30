@@ -1,0 +1,129 @@
+:host {
+  display: block;
+}
+
+.rule-table {
+  --table-columns: minmax(0, 1fr) 220px 260px 100px 56px;
+}
+
+.rule-row {
+  min-height: 45px;
+}
+
+.rule-name {
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .rule-name:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+.rule-row.off > * {
+  color: var(--color-text-secondary);
+}
+
+.table-empty {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  border-block-end: 1px solid var(--color-border-subtle);
+  color: var(--color-text-secondary);
+  background: var(--color-bg-surface);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.skeleton-row {
+  height: 45px;
+  margin-block-start: var(--space-1);
+}
+
+/* Switch: the 40 px button around a 36 x 20 track. */
+.switch-button {
+  display: inline-grid;
+  min-width: var(--size-control-md);
+  height: var(--size-control-md);
+  place-items: center end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.switch {
+  display: flex;
+  width: 36px;
+  height: 20px;
+  align-items: center;
+  padding-inline: var(--space-0-5);
+  border-radius: var(--radius-2xs);
+  background: var(--color-border-strong);
+
+  span {
+    width: 16px;
+    height: 16px;
+    border-radius: var(--radius-2xs);
+    background: var(--color-bg-surface);
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+[aria-checked='true'] .switch {
+  background: var(--color-action-primary);
+
+  span {
+    transform: translateX(16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch span {
+    transition: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .rule-table {
+    --table-columns: minmax(0, 1fr) minmax(0, 1fr) 56px;
+  }
+
+  .c-table-head > :nth-child(3),
+  .c-table-head > :nth-child(4),
+  .rule-row > :nth-child(3),
+  .rule-row > :nth-child(4) {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .rule-table {
+    --table-columns: minmax(0, 1fr) 56px;
+  }
+
+  .c-table-head > :nth-child(2),
+  .rule-row > :nth-child(2) {
+    display: none;
+  }
+}
+
+/* The shared page header does not wrap yet; keep the title readable on narrow screens. */
+@media (max-width: 760px) {
+  .l-page-header {
+    flex-wrap: wrap;
+    align-items: flex-start;
+
+    .l-page-text {
+      flex: 1 1 100%;
+    }
+
+    .l-page-actions {
+      flex-wrap: wrap;
+    }
+  }
+}

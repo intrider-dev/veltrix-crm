@@ -10,6 +10,7 @@ export class AutomationsStore {
   private readonly workspace = inject(WorkspaceStore);
   readonly rules = signal<readonly AutomationRule[]>([]);
   readonly loading = signal(false);
+  readonly loaded = signal(false);
   readonly saving = signal(false);
   readonly error = signal<unknown>(null);
 
@@ -20,6 +21,7 @@ export class AutomationsStore {
     this.error.set(null);
     try {
       this.rules.set(await this.api.listAutomations(id));
+      this.loaded.set(true);
     } catch (error) {
       this.error.set(error);
     } finally {
@@ -27,17 +29,24 @@ export class AutomationsStore {
     }
   }
 
-  async create(body: AutomationRuleInput): Promise<void> {
+  /** Creates a rule, or replaces an existing one when `rule` is given. */
+  async save(body: AutomationRuleInput, rule?: AutomationRule): Promise<AutomationRule | null> {
     const id = this.workspace.id();
-    if (!id) return;
+    if (!id) return null;
     this.saving.set(true);
     this.error.set(null);
     try {
+      if (rule) {
+        const updated = await this.api.updateAutomation(id, rule, body);
+        this.replace(updated);
+        return updated;
+      }
       const created = await this.api.createAutomation(id, body);
       this.rules.update((items) => [created, ...items]);
+      return created;
     } catch (error) {
       this.error.set(error);
-      throw error;
+      return null;
     } finally {
       this.saving.set(false);
     }
