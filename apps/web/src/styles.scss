@@ -1543,6 +1543,48 @@ app-chat-dock :where(.conversation-list, .message-pane) {
   }
 }
 
+/* Call view inside the team chat; kept global so the chat component stays within its style budget. */
+app-chat-dock {
+  .call-media {
+    position: relative;
+    min-height: 0;
+    margin: 0.9rem 0;
+    overflow: hidden;
+    border-radius: var(--radius-overlay);
+    color: var(--color-text-on-inverse);
+    background: var(--color-bg-inverse);
+
+    &.audio-only {
+      display: grid;
+      place-items: center;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    video[data-local='true'] {
+      position: absolute;
+      right: 0.65rem;
+      bottom: 0.65rem;
+      width: 28%;
+      height: auto;
+      border-radius: var(--radius-control);
+    }
+  }
+  .call-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.45rem;
+
+    .hang-up {
+      --mdc-filled-button-container-color: var(--color-action-danger);
+      --mdc-filled-button-label-text-color: var(--color-text-on-critical);
+    }
+  }
+}
+
 /* Keep the workspace messenger reachable without covering a record discussion composer. */
 body:has(app-entity-chat) app-chat-dock .chat-launcher.chat-launcher {
   bottom: 5.25rem;
