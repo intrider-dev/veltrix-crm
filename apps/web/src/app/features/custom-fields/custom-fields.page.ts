@@ -4,12 +4,16 @@ import { FormField, form, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectModule } from '@angular/material/select';
 
 import type { CustomFieldDefinitionInput, CustomFieldValueType } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { IconComponent } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { SettingsDrawerComponent } from '../settings/settings-drawer.component';
+import { SettingsSectionHeaderComponent } from '../settings/settings-section-header.component';
 import { CustomFieldsStore } from './custom-fields.store';
 
 @Component({
@@ -17,31 +21,118 @@ import { CustomFieldsStore } from './custom-fields.store';
   imports: [
     ErrorPanelComponent,
     FormField,
+    IconComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
+    MatMenuModule,
     MatSelectModule,
+    SettingsDrawerComponent,
+    SettingsSectionHeaderComponent,
   ],
   providers: [CustomFieldsStore],
   template: `
-    <div class="page settings-feature">
-      <header class="page-header">
-        <div>
-          <h1>{{ i18n.t('customFields.title') }}</h1>
-          <p>{{ i18n.t('customFields.subtitle') }}</p>
-        </div>
+    <section class="settings-section" aria-labelledby="settings-section-title">
+      <app-settings-section-header
+        [heading]="i18n.t('settings.section.fields.title')"
+        [description]="i18n.t('settings.section.fields.description')"
+      >
         @if (permissions.allows('settings.write')) {
-          <button mat-flat-button type="button" (click)="createOpen.set(!createOpen())">
-            {{ i18n.t('customFields.add') }}
+          <button mat-stroked-button type="button" (click)="createOpen.set(true)">
+            {{ i18n.t('settings.section.fields.add') }}
           </button>
         }
-      </header>
+      </app-settings-section-header>
       @if (store.error()) {
         <app-error-panel [error]="store.error()" (retry)="store.load()" />
       }
-      @if (createOpen() && permissions.allows('settings.write')) {
-        <section class="panel editor">
-          <form class="feature-form" (submit)="create($event)" novalidate>
+      <div
+        class="c-table field-table"
+        role="table"
+        [attr.aria-label]="i18n.t('settings.section.fields.title')"
+        [attr.aria-busy]="store.loading()"
+      >
+        <div class="c-table-head" role="row">
+          <span role="columnheader">{{ i18n.t('settings.section.fields.field') }}</span>
+          <span role="columnheader">{{ i18n.t('settings.section.fields.entity') }}</span>
+          <span role="columnheader">{{ i18n.t('customFields.type') }}</span>
+          <span role="columnheader" class="center">{{
+            i18n.t('settings.section.fields.required')
+          }}</span>
+          <span role="columnheader"
+            ><span class="visually-hidden">{{ i18n.t('settings.table.actions') }}</span></span
+          >
+        </div>
+        @if (store.loading()) {
+          @for (row of [1, 2, 3]; track row) {
+            <div class="c-table-row" role="row" aria-hidden="true">
+              <span class="skeleton line"></span>
+            </div>
+          }
+        } @else {
+          @for (field of store.definitions(); track field.id) {
+            <div class="c-table-row" role="row">
+              <span class="c-cell-stack" role="cell">
+                <span>{{ field.label }}</span>
+                <span
+                  ><code>{{ field.fieldKey }}</code></span
+                >
+              </span>
+              <span role="cell">{{ i18n.t(entityKey(field.entityType)) }}</span>
+              <span role="cell">{{ i18n.t(typeKey(field.valueType)) }}</span>
+              <span role="cell" class="center">
+                @let isRequired = field.validation.required === true;
+                <span
+                  class="mark"
+                  [class.on]="isRequired"
+                  role="img"
+                  [attr.aria-label]="
+                    i18n.t(
+                      isRequired
+                        ? 'settings.section.roles.allowed'
+                        : 'settings.section.roles.denied'
+                    )
+                  "
+                >
+                  @if (isRequired) {
+                    <app-icon name="check" />
+                  }
+                </span>
+              </span>
+              <span role="cell" class="c-cell-end">
+                @if (permissions.allows('settings.write')) {
+                  <button
+                    mat-icon-button
+                    type="button"
+                    class="row-menu"
+                    [matMenuTriggerFor]="fieldMenu"
+                    [attr.aria-label]="i18n.t('settings.table.actionsFor', { name: field.label })"
+                  >
+                    <app-icon name="ellipsis" />
+                  </button>
+                  <mat-menu #fieldMenu="matMenu" xPosition="before">
+                    <button mat-menu-item type="button" (click)="store.remove(field)">
+                      {{ i18n.t('common.action.delete') }}
+                    </button>
+                  </mat-menu>
+                }
+              </span>
+            </div>
+          } @empty {
+            <div class="empty-state">{{ i18n.t('customFields.empty') }}</div>
+          }
+        }
+      </div>
+    </section>
+
+    @if (createOpen() && permissions.allows('settings.write')) {
+      <app-settings-drawer
+        [heading]="i18n.t('settings.section.fields.add')"
+        titleId="field-create-title"
+        (closed)="createOpen.set(false)"
+      >
+        <form class="entity-create-form" (submit)="create($event)" novalidate>
+          <div class="entity-create-body">
             <label class="native-field"
               ><span>{{ i18n.t('customFields.entity') }}</span
               ><mat-select
@@ -57,12 +148,12 @@ import { CustomFieldsStore } from './custom-fields.store';
               </mat-select></label
             >
             <mat-form-field appearance="outline"
-              ><mat-label>{{ i18n.t('customFields.key') }}</mat-label
-              ><input matInput [formField]="fieldForm.fieldKey"
-            /></mat-form-field>
-            <mat-form-field appearance="outline"
               ><mat-label>{{ i18n.t('customFields.label') }}</mat-label
               ><input matInput [formField]="fieldForm.label"
+            /></mat-form-field>
+            <mat-form-field appearance="outline"
+              ><mat-label>{{ i18n.t('customFields.key') }}</mat-label
+              ><input matInput [formField]="fieldForm.fieldKey"
             /></mat-form-field>
             <label class="native-field"
               ><span>{{ i18n.t('customFields.type') }}</span
@@ -77,111 +168,107 @@ import { CustomFieldsStore } from './custom-fields.store';
                 }
               </mat-select></label
             >
-            <label class="check-field"
-              ><input type="checkbox" [formField]="fieldForm.required" />{{
-                i18n.t('customFields.required')
-              }}</label
-            >
             @if (model().valueType === 'single_select' || model().valueType === 'multi_select') {
-              <mat-form-field class="wide" appearance="outline"
+              <mat-form-field appearance="outline"
                 ><mat-label>{{ i18n.t('customFields.options') }}</mat-label
                 ><textarea matInput rows="3" [formField]="fieldForm.options"></textarea
                 ><mat-hint>{{ i18n.t('customFields.optionsHint') }}</mat-hint></mat-form-field
               >
             }
-            <div class="form-actions">
-              <button mat-button type="button" (click)="createOpen.set(false)">
-                {{ i18n.t('common.action.cancel') }}</button
-              ><button mat-flat-button type="submit" [disabled]="store.saving()">
-                {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
-              </button>
-            </div>
-          </form>
-        </section>
-      }
-      <section class="panel field-list" [attr.aria-busy]="store.loading()">
-        @if (store.loading()) {
-          <div class="list-skeleton">
-            <div class="skeleton"></div>
-            <div class="skeleton"></div>
+            <label class="check"
+              ><input type="checkbox" [formField]="fieldForm.required" />{{
+                i18n.t('customFields.required')
+              }}</label
+            >
           </div>
-        } @else {
-          @for (field of store.definitions(); track field.id) {
-            <article>
-              <div>
-                <h2>{{ field.label }}</h2>
-                <p>
-                  <code>{{ field.fieldKey }}</code> · {{ i18n.t(typeKey(field.valueType)) }} ·
-                  {{ i18n.t(entityKey(field.entityType)) }}
-                </p>
-              </div>
-              <span class="status-pill">v{{ field.schemaVersion }}</span>
-              @if (permissions.allows('settings.write')) {
-                <button mat-button type="button" (click)="store.remove(field)">
-                  {{ i18n.t('common.action.delete') }}
-                </button>
-              }
-            </article>
-          } @empty {
-            <div class="empty-state">{{ i18n.t('customFields.empty') }}</div>
-          }
-        }
-      </section>
-    </div>
+          <div class="entity-create-actions">
+            <button mat-button type="button" (click)="createOpen.set(false)">
+              {{ i18n.t('common.action.cancel') }}
+            </button>
+            <button
+              mat-flat-button
+              type="submit"
+              [disabled]="store.saving()"
+              [attr.aria-busy]="store.saving()"
+            >
+              {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
+            </button>
+          </div>
+        </form>
+      </app-settings-drawer>
+    }
   `,
   styles: `
-    .settings-feature {
-      max-width: 70rem;
+    :host {
+      display: block;
     }
-    .editor {
-      padding: 1rem 1rem 0.85rem;
+    .settings-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-5);
     }
-    .feature-form {
-      grid-template-columns: repeat(2, minmax(14rem, 1fr));
+    .field-table {
+      --table-columns: minmax(0, 1fr) 8.75rem 10rem 7.5rem 2rem;
     }
-    .wide {
-      grid-column: span 2;
+    .field-table .c-table-row {
+      min-height: 3.9375rem;
     }
-    .check-field {
+    .center {
+      justify-self: center;
+      text-align: center;
+    }
+    code {
+      font-family: inherit;
+    }
+    .mark {
+      display: inline-grid;
+      width: 1.25rem;
+      height: 1.25rem;
+      place-items: center;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-xs);
+      background: var(--color-bg-surface);
+    }
+    .mark.on {
+      border-color: var(--color-text-primary);
+      color: var(--color-text-on-primary);
+      background: var(--color-action-primary);
+    }
+    .mark app-icon {
+      width: var(--size-icon-sm);
+      height: var(--size-icon-sm);
+    }
+    .row-menu {
+      width: var(--size-control-md);
+      height: var(--size-control-md);
+      margin-block: calc((var(--size-control-sm) - var(--size-control-md)) / 2);
+    }
+    .skeleton.line {
+      height: 1.25rem;
+      grid-column: 1 / -1;
+    }
+    .check {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      min-height: 3.5rem;
+      gap: var(--space-2);
+      min-height: var(--size-control-md);
+      font-size: 0.875rem;
     }
-    .feature-form .form-actions {
-      grid-column: 1 / -1;
-      padding-top: 0.25rem;
-      border-top: 1px solid var(--border);
-    }
-    .field-list article {
-      display: grid;
-      grid-template-columns: 1fr auto auto;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 0.85rem 1rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .field-list article:last-child {
-      border: 0;
-    }
-    article h2 {
+    .check input {
+      width: 1rem;
+      height: 1rem;
       margin: 0;
-      font-size: 0.9rem;
+      accent-color: var(--color-action-primary);
     }
-    article p {
-      margin: 0.25rem 0 0;
-      color: var(--text-muted);
-      font-size: 0.75rem;
-    }
-    @media (max-width: 700px) {
-      .feature-form {
-        grid-template-columns: 1fr;
+    @media (max-width: 760px) {
+      .field-table {
+        --table-columns: minmax(0, 1fr) 6rem 2rem;
       }
-      .wide {
-        grid-column: auto;
-      }
-      .feature-form .form-actions {
-        grid-column: auto;
+      .field-table [role='columnheader']:nth-child(3),
+      .field-table [role='columnheader']:nth-child(4),
+      .field-table .c-table-row > [role='cell']:nth-child(3),
+      .field-table .c-table-row > [role='cell']:nth-child(4) {
+        display: none;
       }
     }
   `,
