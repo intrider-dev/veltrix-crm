@@ -78,8 +78,9 @@ test("company, deal, and task lifecycle is usable end to end", async ({
   const dealDialog = page.getByRole("dialog", { name: "New deal" });
   await dealDialog.getByLabel("Name", { exact: true }).fill(dealName);
   await dealDialog.getByLabel("Amount", { exact: true }).fill("12500");
-  await dealDialog.getByLabel("Currency", { exact: true }).fill("USD");
-  await dealDialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dealDialog
+    .getByRole("button", { name: "Create deal", exact: true })
+    .click();
   const dealCard = firstStage
     .locator("article.deal-card")
     .filter({ hasText: dealName });
@@ -89,10 +90,15 @@ test("company, deal, and task lifecycle is usable end to end", async ({
       response.request().method() === "PATCH" &&
       response.url().endsWith("/stage"),
   );
-  await dealCard
-    .getByLabel("Move deal with keyboard")
-    .selectOption({ label: secondStageName });
+  // Cards have no stage select: Space picks the card up, the arrow moves it.
+  await dealCard.locator(".deal-link").focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
   expect((await moveResponsePromise).status()).toBe(200);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByText(`Moved to "${secondStageName}".`, { exact: true }),
+  ).toBeVisible();
   await expect(
     secondStage.locator("article.deal-card").filter({ hasText: dealName }),
   ).toBeVisible();

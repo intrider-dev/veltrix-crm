@@ -93,7 +93,12 @@ test("seeded contact, company, and deal details have no WCAG 2.2 A/AA violations
     deal,
     "the deterministic seed must contain a deal",
   ).toBeVisible();
+  // A plain click opens the quick view; scan it, then the full deal page.
   await deal.click();
+  await expect(page.locator(".c-deal-sheet")).toBeVisible();
+  expect((await scan(page)).violations).toEqual([]);
+  const href = await deal.getAttribute("href");
+  await page.goto(href ?? "/deals");
   await waitForAppReady(page);
   expect((await scan(page)).violations).toEqual([]);
   assertNoBrowserErrors();

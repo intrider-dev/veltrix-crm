@@ -29,8 +29,9 @@ test("desktop Kanban persists an actual pointer drag between stages", async ({
   const dialog = page.getByRole("dialog", { name: "New deal" });
   await dialog.getByLabel("Name", { exact: true }).fill(dealName);
   await dialog.getByLabel("Amount", { exact: true }).fill("2400");
-  await dialog.getByLabel("Currency", { exact: true }).fill("USD");
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Create deal", exact: true })
+    .click();
 
   const card = sourceStage
     .locator("article.deal-card")
@@ -42,7 +43,8 @@ test("desktop Kanban persists an actual pointer drag between stages", async ({
   expect(href).toMatch(/^\/deals\/[0-9a-f-]+$/);
   const dealId = href?.split("/").at(-1);
   expect(dealId).toMatch(/^[0-9a-f-]+$/);
-  const handle = card.locator(".drag-handle");
+  // The whole card is the drag surface; grab it by the company line.
+  const handle = card.locator(".company-row");
   const dropZone = targetStage.locator(".drop-zone");
   await handle.scrollIntoViewIfNeeded();
   const cardBox = await card.boundingBox();
