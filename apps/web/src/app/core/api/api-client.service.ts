@@ -680,6 +680,7 @@ export class ApiClient {
     limit = 25,
     query?: string,
     status?: string,
+    ownerId?: string,
   ): Promise<DealPage> {
     let params = new HttpParams();
     if (pipelineId) params = params.set('pipelineId', pipelineId);
@@ -687,6 +688,7 @@ export class ApiClient {
     if (cursor) params = params.set('cursor', cursor);
     if (query) params = params.set('query', query);
     if (status) params = params.set('status', status);
+    if (ownerId) params = params.set('ownerId', ownerId);
     params = params.set('limit', limit);
     return this.request(
       this.http.get<DealPage>(this.workspaceUrl(workspaceId, 'deals'), { params }),
@@ -749,6 +751,14 @@ export class ApiClient {
       this.http.patch<DealRecord>(this.workspaceUrl(workspaceId, `deals/${dealId}/outcome`), body, {
         headers: { 'If-Match': `"${version}"` },
         observe: 'response',
+      }),
+    );
+  }
+
+  deleteDeal(workspaceId: string, dealId: string, version: number): Promise<void> {
+    return this.request(
+      this.http.delete<void>(this.workspaceUrl(workspaceId, `deals/${dealId}`), {
+        headers: { 'If-Match': `"${version}"` },
       }),
     );
   }

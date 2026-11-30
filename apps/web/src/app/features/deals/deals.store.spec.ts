@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ApiClient } from '../../core/api/api-client.service';
 import type { Deal } from '../../core/api/api.types';
 import { WorkspaceStore } from '../../core/workspace/workspace.store';
+import { ToastService } from '../../shared/feedback/toast.service';
 import { DealsStore } from './deals.store';
 
 const deal: Deal = {
@@ -44,7 +45,9 @@ describe('DealsStore', () => {
     await pending;
 
     expect(store.deals()[0]).toEqual(deal);
-    expect(store.error()).toBeInstanceOf(Error);
+    // A failed move is reported in a toast; the board banner stays for load failures.
+    expect(store.error()).toBeNull();
+    expect(TestBed.inject(ToastService).items()[0]?.tone).toBe('error');
   });
 
   it('loads a bounded pipeline page and persists list view preference', async () => {
@@ -83,9 +86,37 @@ describe('DealsStore', () => {
       50,
       undefined,
       undefined,
+      undefined,
     );
     expect(store.listDeals()).toEqual([deal]);
     expect(store.listNextCursor()).toBe('next-page');
     expect(localStorage.getItem('veltrix.deals.view')).toBe('list');
+  });
+
+  it('offers undo after a stage change and moves the deal back', async () => {
+    const moved = { ...deal, stageId: 'stage-2', version: 4 };
+    const api = {
+      moveDeal: vi
+        .fn()
+        .mockResolvedValueOnce(moved)
+        .mockResolvedValueOnce({ ...deal, version: 5 }),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        DealsStore,
+        { provide: ApiClient, useValue: api },
+        { provide: WorkspaceStore, useValue: { id: signal('workspace-1') } },
+      ],
+    });
+    const store = TestBed.inject(DealsStore);
+    const toasts = TestBed.inject(ToastService);
+    store.deals.set([deal]);
+
+    expect(await store.moveWithUndo(deal.id, 'stage-2', 0)).toBe(true);
+    const toast = toasts.items()[0];
+    expect(toast?.messageKey).toBe('sales.deal.moved');
+    toast?.action?.();
+    await vi.waitFor(() => expect(store.deals()[0]?.stageId).toBe('stage-1'));
+    expect(api.moveDeal).toHaveBeenLastCalledWith('workspace-1', deal.id, 4, 'stage-1', 0);
   });
 });
