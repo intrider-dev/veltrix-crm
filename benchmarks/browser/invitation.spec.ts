@@ -29,11 +29,13 @@ test("a development user can accept a one-time workspace invitation", async ({
   const email = `invited-${suffix}@example.invalid`;
   const password = "Demo123!";
 
-  const inviteForm = page.locator("form").filter({
-    has: page.getByRole("heading", { name: "Invite a member", exact: true }),
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  const inviteForm = page.getByRole("dialog", {
+    name: "Invite a member",
+    exact: true,
   });
   await inviteForm.getByLabel("Email", { exact: true }).fill(email);
-  await inviteForm.getByLabel("Role").selectOption("sales");
+  await expect(inviteForm.getByLabel("Role")).toContainText("Sales");
   await inviteForm
     .getByRole("button", { name: "Create invitation", exact: true })
     .click();
