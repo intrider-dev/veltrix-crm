@@ -1,112 +1,84 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { ApiClient } from '../../core/api/api-client.service';
 import { AuthStore } from '../../core/auth/auth.store';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { IconComponent } from '../../shared/icon/icon.component';
+import { AuthShellComponent } from '../auth/auth-shell.component';
 import { identityErrorMessage } from '../auth/identity-error';
 
 @Component({
   selector: 'app-invitation-accept-page',
-  imports: [MatButtonModule],
+  imports: [AuthShellComponent, IconComponent],
   template: `
-    <div class="page invitation-page">
-      <section class="panel invitation-card" aria-labelledby="invitation-title">
-        <div class="invitation-mark" aria-hidden="true">+</div>
-        <div>
-          <h1 id="invitation-title">{{ i18n.t('identity.invitation.title') }}</h1>
-          <p>{{ i18n.t('identity.invitation.subtitle') }}</p>
-        </div>
-
+    <app-auth-shell
+      [title]="i18n.t('identity.invitation.title')"
+      [subtitle]="i18n.t('identity.invitation.subtitle')"
+    >
+      <div class="flow">
         @if (!token()) {
-          <div class="form-error" role="alert">{{ i18n.t('identity.invitation.missing') }}</div>
-          <button mat-stroked-button type="button" (click)="goToDashboard()">
+          <p class="banner critical t-body-md" role="alert">
+            <app-icon name="alert" /><span>{{ i18n.t('identity.invitation.missing') }}</span>
+          </p>
+          <button class="c-button wide" type="button" (click)="goToDashboard()">
             {{ i18n.t('common.nav.dashboard') }}
           </button>
         } @else if (accepted()) {
-          <div class="success-panel" role="status" aria-live="polite">
-            {{ i18n.t('identity.invitation.success') }}
-          </div>
-          <button mat-flat-button type="button" (click)="goToDashboard()">
+          <p class="banner positive t-body-md" role="status" aria-live="polite">
+            <app-icon name="checkCircle" />
+            <span>{{ i18n.t('identity.invitation.success') }}</span>
+          </p>
+          <button class="c-button c-button-primary wide" type="button" (click)="goToDashboard()">
             {{ i18n.t('identity.action.continueToWorkspace') }}
           </button>
         } @else {
-          @if (error()) {
-            <div class="form-error" role="alert">{{ error() }}</div>
+          @if (userEmail(); as email) {
+            <div class="field">
+              <label class="t-label-md" for="invitation-email">{{
+                i18n.t('identity.invitation.email')
+              }}</label>
+              <div class="control readonly">
+                <input
+                  id="invitation-email"
+                  type="email"
+                  readonly
+                  aria-describedby="invitation-email-hint"
+                  [value]="email"
+                />
+              </div>
+              <p class="hint t-caption-md" id="invitation-email-hint">
+                {{ i18n.t('identity.invitation.emailHint') }}
+              </p>
+            </div>
           }
-          <div class="actions">
-            <button mat-button type="button" [disabled]="pending()" (click)="goToDashboard()">
-              {{ i18n.t('common.action.cancel') }}
-            </button>
-            <button mat-flat-button type="button" [disabled]="pending()" (click)="accept()">
-              {{
-                i18n.t(pending() ? 'identity.invitation.accepting' : 'identity.invitation.accept')
-              }}
-            </button>
-          </div>
+          @if (error()) {
+            <p class="banner critical t-body-md" role="alert">
+              <app-icon name="alert" /><span>{{ error() }}</span>
+            </p>
+          }
+          <button
+            class="c-button c-button-primary wide"
+            type="button"
+            [disabled]="pending()"
+            [attr.aria-busy]="pending()"
+            (click)="accept()"
+          >
+            {{ i18n.t(pending() ? 'identity.invitation.accepting' : 'identity.invitation.accept') }}
+          </button>
+          <button
+            class="text-link t-body-md"
+            type="button"
+            [disabled]="pending()"
+            (click)="goToDashboard()"
+          >
+            {{ i18n.t('common.action.cancel') }}
+          </button>
         }
-      </section>
-    </div>
+      </div>
+    </app-auth-shell>
   `,
-  styles: `
-    .invitation-page {
-      min-height: min(34rem, calc(100dvh - 8rem));
-      place-items: center;
-    }
-    .invitation-card {
-      display: grid;
-      width: min(100%, 32rem);
-      gap: 1rem;
-      padding: clamp(1.25rem, 4vw, 2rem);
-      text-align: center;
-    }
-    .invitation-mark {
-      display: grid;
-      width: 3rem;
-      height: 3rem;
-      margin-inline: auto;
-      place-items: center;
-      border-radius: 0.8rem;
-      color: var(--brand);
-      background: var(--brand-soft);
-      font-size: 1.5rem;
-      font-weight: 700;
-    }
-    h1 {
-      margin: 0;
-      font-size: 1.45rem;
-      letter-spacing: -0.025em;
-    }
-    p {
-      margin: 0.45rem 0 0;
-      color: var(--text-muted);
-    }
-    .form-error,
-    .success-panel {
-      padding: 0.8rem 1rem;
-      border-radius: 0.55rem;
-    }
-    .form-error {
-      color: var(--danger);
-      background: var(--danger-surface);
-    }
-    .success-panel {
-      color: var(--brand);
-      background: var(--brand-soft);
-    }
-    .actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.5rem;
-    }
-    @media (max-width: 520px) {
-      .actions {
-        align-items: stretch;
-        flex-direction: column-reverse;
-      }
-    }
-  `,
+  styleUrl: '../auth/auth-flow.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InvitationAcceptPage {
@@ -119,6 +91,8 @@ export class InvitationAcceptPage {
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
+  /** The invitation is bound to an address; show which account will accept it. */
+  readonly userEmail = computed(() => this.auth.user()?.email ?? null);
 
   async accept(): Promise<void> {
     if (!this.token() || this.pending()) return;

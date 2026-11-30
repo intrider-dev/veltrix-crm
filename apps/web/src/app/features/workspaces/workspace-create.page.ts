@@ -1,8 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { FormField, form, maxLength, minLength, pattern, required } from '@angular/forms/signals';
-import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import type { SupportedLocale } from '@veltrix-crm/product-config';
@@ -12,7 +17,48 @@ import type { CreateWorkspaceRequest } from '../../core/api/api.types';
 import { AuthStore } from '../../core/auth/auth.store';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { WorkspaceStore } from '../../core/workspace/workspace.store';
+import { IconComponent } from '../../shared/icon/icon.component';
+import { AuthShellComponent } from '../auth/auth-shell.component';
+import { focusFirstInvalid } from '../auth/focus-invalid';
 import { identityErrorMessage } from '../auth/identity-error';
+
+interface SelectOption {
+  readonly id: string;
+  readonly label: string;
+}
+
+interface CurrencyOption {
+  readonly code: string;
+  readonly label: string;
+}
+
+const FALLBACK_CURRENCIES = ['EUR', 'GBP', 'RUB', 'USD'];
+
+function supportedValues(key: 'currency' | 'timeZone'): readonly string[] {
+  return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf(key) : [];
+}
+
+/** IANA zones with their current UTC offset, e.g. "Europe/Moscow (UTC+3)". */
+function buildTimeZoneOptions(current: string): readonly SelectOption[] {
+  const zones = ['UTC', ...supportedValues('timeZone').filter((zone) => zone !== 'UTC')];
+  if (!zones.includes(current)) zones.unshift(current);
+  const now = new Date();
+  return zones.map((zone) => {
+    if (zone === 'UTC') return { id: zone, label: zone };
+    let offset: string;
+    try {
+      offset =
+        new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' })
+          .formatToParts(now)
+          .find((part) => part.type === 'timeZoneName')
+          ?.value.replace('GMT', 'UTC') ?? '';
+    } catch {
+      offset = '';
+    }
+    const name = zone.replace(/_/g, ' ');
+    return { id: zone, label: offset && offset !== zone ? `${name} (${offset})` : name };
+  });
+}
 
 interface WorkspaceCreateModel {
   readonly name: string;
@@ -60,148 +106,137 @@ const CYRILLIC_SLUG_TRANSLITERATION: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'app-workspace-create-page',
-  imports: [FormField, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [AuthShellComponent, FormField, IconComponent, MatSelectModule],
   template: `
-    <div class="page workspace-create-page">
-      <header class="page-header">
-        <div>
-          <h1>{{ i18n.t('identity.workspace.title') }}</h1>
-          <p>{{ i18n.t('identity.workspace.subtitle') }}</p>
-        </div>
-      </header>
-
-      <section class="panel form-panel" [attr.aria-label]="i18n.t('identity.workspace.title')">
-        <form (submit)="submit($event)" novalidate>
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>{{ i18n.t('identity.workspace.name') }}</mat-label>
+    <app-auth-shell
+      [title]="i18n.t('identity.workspace.title')"
+      [subtitle]="i18n.t('identity.workspace.subtitle')"
+    >
+      <form (submit)="submit($event)" novalidate>
+        <div class="field">
+          <label class="t-label-md" for="workspace-name">{{
+            i18n.t('identity.workspace.name')
+          }}</label>
+          <div class="control" [class.invalid]="nameInvalid()">
             <input
-              matInput
+              id="workspace-name"
               autocomplete="organization"
+              [attr.aria-invalid]="nameInvalid()"
+              [attr.aria-describedby]="nameInvalid() ? 'workspace-name-error' : null"
               [formField]="workspaceForm.name"
               (input)="suggestSlug($event)"
             />
-            @if (workspaceForm.name().touched() && workspaceForm.name().invalid()) {
-              <mat-error>{{ i18n.t('identity.validation.workspaceName') }}</mat-error>
-            }
-          </mat-form-field>
+          </div>
+          @if (nameInvalid()) {
+            <p class="field-error t-caption-md" id="workspace-name-error">
+              {{ i18n.t('identity.validation.workspaceName') }}
+            </p>
+          }
+        </div>
 
-          <mat-form-field appearance="outline" class="wide">
-            <mat-label>{{ i18n.t('identity.workspace.slug') }}</mat-label>
+        <div class="field">
+          <label class="t-label-md" for="workspace-slug">{{
+            i18n.t('identity.workspace.slug')
+          }}</label>
+          <div class="control" [class.invalid]="slugInvalid()">
             <input
-              matInput
+              id="workspace-slug"
               autocomplete="off"
+              autocapitalize="none"
               spellcheck="false"
+              aria-describedby="workspace-slug-hint"
+              [attr.aria-invalid]="slugInvalid()"
               [formField]="workspaceForm.slug"
               (input)="slugEdited.set(true)"
             />
-            <mat-hint>{{ i18n.t('identity.workspace.slugHint') }}</mat-hint>
-            @if (workspaceForm.slug().touched() && workspaceForm.slug().invalid()) {
-              <mat-error>{{ i18n.t('identity.validation.slug') }}</mat-error>
-            }
-          </mat-form-field>
-
-          <label class="native-field">
-            <span>{{ i18n.t('identity.workspace.defaultLocale') }}</span>
-            <mat-select
-              panelClass="crm-select-panel"
-              class="crm-select"
-              [aria-label]="i18n.t('identity.workspace.defaultLocale')"
-              [formField]="workspaceForm.defaultLocale"
-            >
-              @for (locale of i18n.supportedLocales; track locale) {
-                <mat-option [value]="locale">{{ i18n.languageName(locale) }}</mat-option>
-              }
-            </mat-select>
-          </label>
-
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('identity.workspace.timezone') }}</mat-label>
-            <input
-              matInput
-              autocomplete="off"
-              spellcheck="false"
-              [formField]="workspaceForm.timezone"
-            />
-            @if (workspaceForm.timezone().touched() && workspaceForm.timezone().invalid()) {
-              <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
-            }
-          </mat-form-field>
-
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('identity.workspace.currency') }}</mat-label>
-            <input
-              matInput
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              [formField]="workspaceForm.defaultCurrency"
-              (input)="normalizeCurrency($event)"
-            />
-            <mat-hint>{{ i18n.t('identity.workspace.currencyHint') }}</mat-hint>
-            @if (
-              workspaceForm.defaultCurrency().touched() && workspaceForm.defaultCurrency().invalid()
-            ) {
-              <mat-error>{{ i18n.t('identity.validation.currency') }}</mat-error>
-            }
-          </mat-form-field>
-
-          @if (error()) {
-            <div class="form-error wide" role="alert">{{ error() }}</div>
-          }
-
-          <div class="form-actions wide">
-            <button mat-button type="button" [disabled]="pending()" (click)="cancel()">
-              {{ i18n.t('common.action.cancel') }}
-            </button>
-            <button mat-flat-button type="submit" [disabled]="pending()">
-              {{ i18n.t(pending() ? 'identity.workspace.creating' : 'identity.workspace.submit') }}
-            </button>
           </div>
-        </form>
-      </section>
-    </div>
+          <p
+            class="t-caption-md"
+            id="workspace-slug-hint"
+            [class.hint]="!slugInvalid()"
+            [class.field-error]="slugInvalid()"
+          >
+            {{ i18n.t(slugInvalid() ? 'identity.validation.slug' : 'identity.workspace.slugHint') }}
+          </p>
+        </div>
+
+        <div class="field">
+          <span class="t-label-md" id="workspace-currency-label">{{
+            i18n.t('identity.workspace.currency')
+          }}</span>
+          <mat-select
+            class="select"
+            panelClass="crm-select-panel"
+            aria-labelledby="workspace-currency-label"
+            [class.invalid]="currencyInvalid()"
+            [formField]="workspaceForm.defaultCurrency"
+          >
+            @for (currency of currencyOptions(); track currency.code) {
+              <mat-option [value]="currency.code">{{ currency.label }}</mat-option>
+            }
+          </mat-select>
+          @if (currencyInvalid()) {
+            <p class="field-error t-caption-md">{{ i18n.t('identity.validation.currency') }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <span class="t-label-md" id="workspace-timezone-label">{{
+            i18n.t('identity.workspace.timezone')
+          }}</span>
+          <mat-select
+            class="select"
+            panelClass="crm-select-panel"
+            aria-labelledby="workspace-timezone-label"
+            [class.invalid]="timezoneInvalid()"
+            [formField]="workspaceForm.timezone"
+          >
+            @for (zone of timeZoneOptions; track zone.id) {
+              <mat-option [value]="zone.id">{{ zone.label }}</mat-option>
+            }
+          </mat-select>
+          @if (timezoneInvalid()) {
+            <p class="field-error t-caption-md">{{ i18n.t('auth.validation.required') }}</p>
+          }
+        </div>
+
+        <div class="field">
+          <span class="t-label-md" id="workspace-locale-label">{{
+            i18n.t('identity.workspace.defaultLocale')
+          }}</span>
+          <mat-select
+            class="select"
+            panelClass="crm-select-panel"
+            aria-labelledby="workspace-locale-label"
+            [formField]="workspaceForm.defaultLocale"
+          >
+            @for (locale of i18n.supportedLocales; track locale) {
+              <mat-option [value]="locale">{{ i18n.languageName(locale) }}</mat-option>
+            }
+          </mat-select>
+        </div>
+
+        @if (error()) {
+          <p class="banner critical t-body-md" role="alert">
+            <app-icon name="alert" /><span>{{ error() }}</span>
+          </p>
+        }
+
+        <button
+          class="c-button c-button-primary wide"
+          type="submit"
+          [disabled]="pending()"
+          [attr.aria-busy]="pending()"
+        >
+          {{ i18n.t(pending() ? 'identity.workspace.creating' : 'identity.workspace.submit') }}
+        </button>
+        <button class="text-link t-body-md" type="button" [disabled]="pending()" (click)="cancel()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+      </form>
+    </app-auth-shell>
   `,
-  styles: `
-    .workspace-create-page {
-      max-width: 48rem;
-    }
-    .form-panel {
-      padding: clamp(1rem, 3vw, 1.5rem);
-    }
-    form {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.8rem 1rem;
-    }
-    .wide {
-      grid-column: 1 / -1;
-    }
-    .native-field .mat-mdc-select {
-      min-height: 3.5rem;
-      padding-inline: 0.9rem;
-      border-radius: 0.25rem;
-    }
-    .form-error {
-      padding: 0.75rem 0.9rem;
-      border-radius: 0.5rem;
-      color: var(--danger);
-      background: var(--danger-surface);
-    }
-    @media (max-width: 640px) {
-      form {
-        grid-template-columns: 1fr;
-      }
-      .wide {
-        grid-column: auto;
-      }
-      .form-actions {
-        justify-content: stretch;
-      }
-      .form-actions > * {
-        flex: 1;
-      }
-    }
-  `,
+  styleUrl: '../auth/auth-flow.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class WorkspaceCreatePage {
@@ -231,6 +266,40 @@ export class WorkspaceCreatePage {
     pattern(schema.defaultCurrency, /^[A-Z]{3}$/);
   });
 
+  readonly timeZoneOptions = buildTimeZoneOptions(this.model().timezone);
+  readonly currencyOptions = computed<readonly CurrencyOption[]>(() => {
+    const codes = supportedValues('currency');
+    const list = codes.length ? [...codes] : [...FALLBACK_CURRENCIES];
+    const current = this.model().defaultCurrency;
+    if (current && !list.includes(current)) list.unshift(current);
+    let names: Intl.DisplayNames | null = null;
+    try {
+      names = new Intl.DisplayNames([this.i18n.locale()], { type: 'currency' });
+    } catch {
+      names = null;
+    }
+    return list.map((code) => {
+      const name = names?.of(code);
+      return { code, label: name && name !== code ? `${code} · ${name}` : code };
+    });
+  });
+  readonly nameInvalid = computed(
+    () => this.workspaceForm.name().touched() && this.workspaceForm.name().invalid(),
+  );
+  readonly slugInvalid = computed(
+    () => this.workspaceForm.slug().touched() && this.workspaceForm.slug().invalid(),
+  );
+  readonly currencyInvalid = computed(
+    () =>
+      this.workspaceForm.defaultCurrency().touched() &&
+      this.workspaceForm.defaultCurrency().invalid(),
+  );
+  readonly timezoneInvalid = computed(
+    () => this.workspaceForm.timezone().touched() && this.workspaceForm.timezone().invalid(),
+  );
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   private readonly api = inject(ApiClient);
   private readonly auth = inject(AuthStore);
   private readonly workspace = inject(WorkspaceStore);
@@ -242,22 +311,14 @@ export class WorkspaceCreatePage {
     this.model.update((current) => ({ ...current, slug: this.slugify(name) }));
   }
 
-  normalizeCurrency(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const currency = input.value
-      .toUpperCase()
-      .replace(/[^A-Z]/g, '')
-      .slice(0, 3);
-    if (currency === input.value) return;
-    input.value = currency;
-    this.model.update((current) => ({ ...current, defaultCurrency: currency }));
-  }
-
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     this.error.set(null);
     this.workspaceForm().markAsTouched();
-    if (this.workspaceForm().invalid()) return;
+    if (this.workspaceForm().invalid()) {
+      focusFirstInvalid(this.host, this.injector);
+      return;
+    }
     this.pending.set(true);
     try {
       const value = this.model();

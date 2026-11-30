@@ -24,6 +24,25 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/auth/password-reset.page').then((module) => module.PasswordResetPage),
   },
+  // Onboarding screens are signed-in but use the full-page sign-in frame.
+  {
+    path: 'workspace/new',
+    canActivate: [authGuard],
+    resolve: { translations: i18nNamespaces(['identity']) },
+    loadComponent: () =>
+      import('./features/workspaces/workspace-create.page').then(
+        (module) => module.WorkspaceCreatePage,
+      ),
+  },
+  {
+    path: 'invitations/accept',
+    canActivate: [authGuard],
+    resolve: { translations: i18nNamespaces(['identity']) },
+    loadComponent: () =>
+      import('./features/workspaces/invitation-accept.page').then(
+        (module) => module.InvitationAcceptPage,
+      ),
+  },
   {
     path: '',
     canActivate: [authGuard],
@@ -150,22 +169,6 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/notifications/notifications.page').then(
             (module) => module.NotificationsPage,
-          ),
-      },
-      {
-        path: 'workspace/new',
-        resolve: { translations: i18nNamespaces(['identity']) },
-        loadComponent: () =>
-          import('./features/workspaces/workspace-create.page').then(
-            (module) => module.WorkspaceCreatePage,
-          ),
-      },
-      {
-        path: 'invitations/accept',
-        resolve: { translations: i18nNamespaces(['identity']) },
-        loadComponent: () =>
-          import('./features/workspaces/invitation-accept.page').then(
-            (module) => module.InvitationAcceptPage,
           ),
       },
       {
