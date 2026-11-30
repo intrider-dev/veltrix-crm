@@ -3,7 +3,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   Injector,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -17,6 +16,7 @@ import type { CalendarActivity } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { calendarEventLayout, type CalendarDay, type CalendarView } from './calendar.store';
 import { calendarEventTone, calendarTimeRange, capitalize } from './calendar-format';
+import { runAfterNextRender } from '../../shared/a11y/focus-after-render';
 
 type ActivityType = CalendarActivity['type'];
 type VisibilityScope = CalendarActivity['visibilityScope'];
@@ -126,12 +126,9 @@ export class CalendarTimelineComponent {
           ? Math.floor(Math.min(...tops) / HOUR_HEIGHT)
           : DEFAULT_FIRST_HOUR;
         const hour = Math.min(DEFAULT_FIRST_HOUR, firstEventHour);
-        afterNextRender(
-          () => {
-            this.scroller().nativeElement.scrollTop = hour * HOUR_HEIGHT;
-          },
-          { injector: this.injector },
-        );
+        runAfterNextRender(this.injector, () => {
+          this.scroller().nativeElement.scrollTop = hour * HOUR_HEIGHT;
+        });
       });
     });
   }
