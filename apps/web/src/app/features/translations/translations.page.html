@@ -1,23 +1,242 @@
-<div class="page translation-page">
-  <header class="page-header">
-    <div>
-      <h1>{{ i18n.t('translations.title') }}</h1>
-      <p>{{ i18n.t('translations.subtitle') }}</p>
-    </div>
-    <button mat-flat-button type="button" (click)="createOpen.set(!createOpen())">
-      {{ i18n.t('translations.createResource') }}
+<section class="settings-section" aria-labelledby="settings-section-title">
+  <app-settings-section-header
+    [heading]="i18n.t('settings.section.translations.title')"
+    [description]="i18n.t('settings.section.translations.description')"
+  >
+    <button mat-stroked-button type="button" (click)="createOpen.set(true)">
+      {{ i18n.t('settings.section.translations.add') }}
     </button>
-  </header>
+  </app-settings-section-header>
 
-  @if (createOpen()) {
-    <section class="panel create-resource" aria-labelledby="translation-create-title">
-      <header>
-        <div>
-          <h2 id="translation-create-title">{{ i18n.t('translations.createTitle') }}</h2>
-          <p>{{ i18n.t('translations.createDescription') }}</p>
+  <form class="l-toolbar filters" role="search" (submit)="applyFilters($event)">
+    <mat-select
+      panelClass="crm-select-panel"
+      class="crm-select filter-select"
+      [aria-label]="i18n.t('translations.locale')"
+      [value]="store.locale()"
+      (selectionChange)="changeLocale($event.value)"
+    >
+      @for (locale of targetLocales(); track locale) {
+        <mat-option [value]="locale">{{ localeName(locale) }}</mat-option>
+      }
+    </mat-select>
+    <mat-select
+      panelClass="crm-select-panel"
+      class="crm-select filter-select"
+      [aria-label]="i18n.t('translations.namespace')"
+      [value]="store.namespace()"
+      (selectionChange)="changeNamespace($event.value)"
+    >
+      <mat-option value="">{{ i18n.t('translations.allNamespaces') }}</mat-option>
+      @for (namespace of store.namespaces(); track namespace) {
+        <mat-option [value]="namespace">{{ namespace }}</mat-option>
+      }
+    </mat-select>
+    <mat-select
+      panelClass="crm-select-panel"
+      class="crm-select filter-select"
+      [aria-label]="i18n.t('translations.status')"
+      [value]="store.status()"
+      (selectionChange)="changeStatus($event.value)"
+    >
+      <mat-option value="">{{ i18n.t('translations.allStatuses') }}</mat-option>
+      <mat-option value="missing">{{ i18n.t('translations.missing') }}</mat-option>
+      <mat-option value="draft">{{ i18n.t('translations.draft') }}</mat-option>
+      <mat-option value="published">{{ i18n.t('translations.published') }}</mat-option>
+    </mat-select>
+    <label class="c-search-field">
+      <app-icon name="search" />
+      <span class="visually-hidden">{{ i18n.t('translations.search') }}</span>
+      <input
+        type="search"
+        [value]="store.query()"
+        [placeholder]="i18n.t('translations.searchPlaceholder')"
+        (input)="changeQuery($event)"
+      />
+    </label>
+    <button mat-stroked-button type="submit" [disabled]="store.loading()">
+      {{ i18n.t('common.action.search') }}
+    </button>
+    <span class="l-toolbar-spacer"></span>
+    <span class="coverage" [attr.aria-label]="i18n.t('translations.coverage')">
+      <span class="tabular">{{
+        i18n.t('translations.completion', { percent: store.completion() })
+      }}</span>
+      <progress
+        [value]="store.completion()"
+        max="100"
+        [attr.aria-label]="i18n.t('translations.coverage')"
+      ></progress>
+    </span>
+  </form>
+
+  @if (store.error()) {
+    <app-error-panel [error]="store.error()" (retry)="store.load()" />
+  }
+
+  <div class="c-table translation-table" [attr.aria-busy]="store.loading()">
+    <div class="c-table-head" aria-hidden="true">
+      <span>{{ i18n.t('translations.key') }}</span>
+      <span>{{ i18n.t('translations.sourceText') }}</span>
+      <span>{{ localeName(store.locale()) }}</span>
+      <span>{{ i18n.t('translations.status') }}</span>
+    </div>
+    @if (store.loading() && store.items().length === 0) {
+      @for (row of [1, 2, 3]; track row) {
+        <div class="c-table-row" aria-hidden="true">
+          <span class="skeleton line"></span>
         </div>
-      </header>
-      <form (submit)="createResource($event)" novalidate>
+      }
+    } @else if (store.items().length === 0) {
+      <div class="empty-state">{{ i18n.t('translations.empty') }}</div>
+    } @else {
+      @for (item of store.items(); track item.locale + item.namespace + item.key) {
+        <button
+          #translationButton
+          type="button"
+          class="c-table-row translation-row"
+          [class.selected]="sameItem(selected(), item)"
+          [attr.aria-pressed]="sameItem(selected(), item)"
+          (click)="edit(item, translationButton)"
+        >
+          <span class="c-cell-stack key-cell">
+            <span>{{ item.key }}</span>
+            <span>{{ item.namespace }}</span>
+          </span>
+          <span class="ellipsis">{{ item.sourceText }}</span>
+          @if (item.translatedText) {
+            <span class="ellipsis">{{ item.translatedText }}</span>
+          } @else {
+            <span class="ellipsis muted">{{
+              i18n.t('settings.section.translations.noTranslation')
+            }}</span>
+          }
+          <span>
+            <span
+              class="c-badge"
+              [class.c-badge-positive]="item.status === 'published'"
+              [class.c-badge-attention]="item.status === 'missing'"
+              ><app-icon [name]="statusIcon(item.status)" />{{ statusLabel(item.status) }}</span
+            >
+          </span>
+        </button>
+      }
+    }
+  </div>
+  @if (store.nextCursor()) {
+    <button
+      mat-button
+      class="load-more"
+      type="button"
+      [disabled]="store.loading()"
+      (click)="store.load(false)"
+    >
+      {{ i18n.t('translations.loadMore') }}
+    </button>
+  }
+
+  @if (store.coverage().length > 0) {
+    <p class="coverage-breakdown">
+      <span>{{ i18n.t('translations.total', { count: store.totals().total }) }}</span>
+      @for (coverage of store.coverage(); track coverage.namespace) {
+        <span
+          ><strong>{{ coverage.namespace }}</strong> {{ coverage.published }}/{{
+            coverage.total
+          }}</span
+        >
+      }
+    </p>
+  }
+
+  <p class="readonly-note">
+    <strong>{{ i18n.t('translations.readonlyTitle') }}.</strong>
+    {{ i18n.t('translations.readonlyDescription') }}
+  </p>
+</section>
+
+@if (selected(); as item) {
+  <app-settings-drawer
+    [heading]="i18n.t('translations.edit')"
+    titleId="translation-editor-title"
+    (closed)="closeEditor()"
+  >
+    <form class="entity-create-form" (submit)="save($event)" novalidate>
+      <div #editor class="entity-create-body" tabindex="-1">
+        @if (conflict()) {
+          <div class="banner critical" role="alert">{{ i18n.t('translations.conflict') }}</div>
+        }
+        @if (saved()) {
+          <div class="banner" role="status">{{ i18n.t('web.status.saved') }}</div>
+        }
+        <div class="source-message">
+          <small>{{ item.namespace }} · {{ item.key }}</small>
+          <small>{{ i18n.t('translations.sourceText') }} · {{ item.sourceLocale }}</small>
+          <p>{{ item.sourceText }}</p>
+          @if (item.description) {
+            <span>{{ item.description }}</span>
+          }
+        </div>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ i18n.t('translations.translatedText') }}</mat-label>
+          <textarea
+            matInput
+            rows="7"
+            [formField]="editorForm.translatedText"
+            [attr.aria-describedby]="placeholderErrors().length ? 'placeholder-error' : null"
+          ></textarea>
+          @if (editorForm.translatedText().touched() && editorForm.translatedText().invalid()) {
+            <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
+          }
+        </mat-form-field>
+        @if (placeholderErrors().length > 0) {
+          <div id="placeholder-error" class="banner critical" role="alert">
+            {{
+              i18n.t('translations.placeholderMismatch', {
+                placeholders: placeholderErrors().map(asPlaceholder).join(', '),
+              })
+            }}
+          </div>
+        }
+        <label class="native-field">
+          <span>{{ i18n.t('translations.status') }}</span>
+          <mat-select
+            panelClass="crm-select-panel"
+            class="crm-select"
+            [aria-label]="i18n.t('translations.status')"
+            [value]="editorModel().status"
+            (selectionChange)="setEditorStatus($event.value)"
+          >
+            <mat-option value="draft">{{ i18n.t('translations.draft') }}</mat-option>
+            <mat-option value="published">{{ i18n.t('translations.published') }}</mat-option>
+          </mat-select>
+        </label>
+      </div>
+      <div class="entity-create-actions">
+        <button mat-button type="button" (click)="resetEditor()">
+          {{ i18n.t('common.action.cancel') }}
+        </button>
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="store.saving() || placeholderErrors().length > 0"
+          [attr.aria-busy]="store.saving()"
+        >
+          {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
+        </button>
+      </div>
+    </form>
+  </app-settings-drawer>
+}
+
+@if (createOpen()) {
+  <app-settings-drawer
+    [heading]="i18n.t('translations.createTitle')"
+    titleId="translation-create-title"
+    (closed)="createOpen.set(false)"
+  >
+    <form class="entity-create-form" (submit)="createResource($event)" novalidate>
+      <div class="entity-create-body">
+        <p class="drawer-hint">{{ i18n.t('translations.createDescription') }}</p>
         <label class="native-field">
           <span>{{ i18n.t('translations.sourceLocale') }}</span>
           <mat-select
@@ -46,7 +265,7 @@
           </mat-select>
         </label>
         @if (createTargetLocales().length === 0) {
-          <p class="no-target-locale" role="status">
+          <p class="drawer-hint" role="status">
             {{ i18n.t('translations.noTargetLocale') }}
           </p>
         }
@@ -58,15 +277,15 @@
           <mat-label>{{ i18n.t('translations.key') }}</mat-label>
           <input matInput [formField]="createForm.key" />
         </mat-form-field>
-        <mat-form-field appearance="outline" class="wide-field">
+        <mat-form-field appearance="outline">
           <mat-label>{{ i18n.t('translations.sourceText') }}</mat-label>
           <textarea matInput rows="3" [formField]="createForm.sourceText"></textarea>
         </mat-form-field>
-        <mat-form-field appearance="outline" class="wide-field">
+        <mat-form-field appearance="outline">
           <mat-label>{{ i18n.t('translations.description') }}</mat-label>
           <input matInput [formField]="createForm.description" />
         </mat-form-field>
-        <mat-form-field appearance="outline" class="wide-field">
+        <mat-form-field appearance="outline">
           <mat-label>{{ i18n.t('translations.translatedText') }}</mat-label>
           <textarea matInput rows="3" [formField]="createForm.translatedText"></textarea>
         </mat-form-field>
@@ -82,236 +301,20 @@
             <mat-option value="published">{{ i18n.t('translations.published') }}</mat-option>
           </mat-select>
         </label>
-        <div class="create-actions">
-          <button mat-button type="button" (click)="createOpen.set(false)">
-            {{ i18n.t('common.action.cancel') }}
-          </button>
-          <button
-            mat-flat-button
-            type="submit"
-            [disabled]="store.saving() || createTargetLocales().length === 0"
-          >
-            {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
-          </button>
-        </div>
-      </form>
-    </section>
-  }
-
-  <section class="panel coverage-panel" [attr.aria-label]="i18n.t('translations.coverage')">
-    <div class="coverage-summary">
-      <div>
-        <strong>{{ i18n.t('translations.coverage') }}</strong>
-        <span>{{ i18n.t('translations.total', { count: store.totals().total }) }}</span>
       </div>
-      <div class="coverage-value">
-        {{ i18n.t('translations.completion', { percent: store.completion() }) }}
-      </div>
-    </div>
-    <progress
-      [value]="store.completion()"
-      max="100"
-      [attr.aria-label]="i18n.t('translations.coverage')"
-    ></progress>
-    @if (store.coverage().length > 0) {
-      <div class="coverage-breakdown">
-        @for (coverage of store.coverage(); track coverage.namespace) {
-          <span
-            ><strong>{{ coverage.namespace }}</strong> {{ coverage.published }}/{{
-              coverage.total
-            }}</span
-          >
-        }
-      </div>
-    }
-  </section>
-
-  <form class="panel filters" role="search" (submit)="applyFilters($event)">
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ i18n.t('translations.locale') }}</mat-label>
-      <mat-select
-        panelClass="crm-select-panel"
-        [value]="store.locale()"
-        (selectionChange)="changeLocale($event.value)"
-      >
-        @for (locale of targetLocales(); track locale) {
-          <mat-option [value]="locale">{{ localeName(locale) }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ i18n.t('translations.namespace') }}</mat-label>
-      <mat-select
-        panelClass="crm-select-panel"
-        [value]="store.namespace()"
-        (selectionChange)="changeNamespace($event.value)"
-      >
-        <mat-option value="">{{ i18n.t('translations.allNamespaces') }}</mat-option>
-        @for (namespace of store.namespaces(); track namespace) {
-          <mat-option [value]="namespace">{{ namespace }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>{{ i18n.t('translations.status') }}</mat-label>
-      <mat-select
-        panelClass="crm-select-panel"
-        [value]="store.status()"
-        (selectionChange)="changeStatus($event.value)"
-      >
-        <mat-option value="">{{ i18n.t('translations.allStatuses') }}</mat-option>
-        <mat-option value="missing">{{ i18n.t('translations.missing') }}</mat-option>
-        <mat-option value="draft">{{ i18n.t('translations.draft') }}</mat-option>
-        <mat-option value="published">{{ i18n.t('translations.published') }}</mat-option>
-      </mat-select>
-    </mat-form-field>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="query-field">
-      <mat-label>{{ i18n.t('translations.search') }}</mat-label>
-      <input
-        matInput
-        type="search"
-        [value]="store.query()"
-        [placeholder]="i18n.t('translations.searchPlaceholder')"
-        (input)="changeQuery($event)"
-      />
-    </mat-form-field>
-    <button mat-flat-button type="submit" [disabled]="store.loading()">
-      {{ i18n.t('common.action.search') }}
-    </button>
-  </form>
-
-  @if (store.error()) {
-    <app-error-panel [error]="store.error()" (retry)="store.load()" />
-  }
-
-  <div class="translation-layout" [class.has-editor]="selected() !== null">
-    <section class="panel translation-list" [attr.aria-busy]="store.loading()">
-      @if (store.loading() && store.items().length === 0) {
-        <div class="loading-list">
-          <div class="skeleton"></div>
-          <div class="skeleton"></div>
-          <div class="skeleton"></div>
-        </div>
-      } @else if (store.items().length === 0) {
-        <div class="empty-state">{{ i18n.t('translations.empty') }}</div>
-      } @else {
-        <div class="list-header" aria-hidden="true">
-          <span>{{ i18n.t('translations.key') }}</span>
-          <span>{{ i18n.t('translations.sourceText') }}</span>
-          <span>{{ i18n.t('translations.status') }}</span>
-        </div>
-        @for (item of store.items(); track item.locale + item.namespace + item.key) {
-          <button
-            #translationButton
-            type="button"
-            class="translation-row"
-            [class.selected]="sameItem(selected(), item)"
-            [attr.aria-pressed]="sameItem(selected(), item)"
-            (click)="edit(item, translationButton)"
-          >
-            <span class="translation-key"
-              ><small>{{ item.namespace }}</small
-              ><strong>{{ item.key }}</strong></span
-            >
-            <span class="source-preview">{{ item.sourceText }}</span>
-            <span class="status" [class]="'status ' + item.status">{{
-              statusLabel(item.status)
-            }}</span>
-          </button>
-        }
-      }
-      @if (store.nextCursor()) {
-        <button
-          mat-button
-          class="load-more"
-          type="button"
-          [disabled]="store.loading()"
-          (click)="store.load(false)"
-        >
-          {{ i18n.t('translations.loadMore') }}
+      <div class="entity-create-actions">
+        <button mat-button type="button" (click)="createOpen.set(false)">
+          {{ i18n.t('common.action.cancel') }}
         </button>
-      }
-    </section>
-
-    @if (selected(); as item) {
-      <section #editor class="panel editor" tabindex="-1" [attr.aria-labelledby]="'editor-title'">
-        <header>
-          <div>
-            <span>{{ item.namespace }}</span>
-            <h2 id="editor-title">{{ i18n.t('translations.edit') }}</h2>
-          </div>
-          <button mat-button type="button" (click)="closeEditor()">
-            {{ i18n.t('common.action.close') }}
-          </button>
-        </header>
-
-        @if (conflict()) {
-          <div class="conflict-panel" role="alert">{{ i18n.t('translations.conflict') }}</div>
-        }
-        @if (saved()) {
-          <div class="saved-panel" role="status">{{ i18n.t('web.status.saved') }}</div>
-        }
-
-        <div class="source-message">
-          <small>{{ i18n.t('translations.sourceText') }} · {{ item.sourceLocale }}</small>
-          <p>{{ item.sourceText }}</p>
-          @if (item.description) {
-            <span>{{ item.description }}</span>
-          }
-        </div>
-
-        <form (submit)="save($event)" novalidate>
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('translations.translatedText') }}</mat-label>
-            <textarea
-              matInput
-              rows="7"
-              [formField]="editorForm.translatedText"
-              [attr.aria-describedby]="placeholderErrors().length ? 'placeholder-error' : null"
-            ></textarea>
-            @if (editorForm.translatedText().touched() && editorForm.translatedText().invalid()) {
-              <mat-error>{{ i18n.t('auth.validation.required') }}</mat-error>
-            }
-          </mat-form-field>
-          @if (placeholderErrors().length > 0) {
-            <div id="placeholder-error" class="placeholder-error" role="alert">
-              {{
-                i18n.t('translations.placeholderMismatch', {
-                  placeholders: placeholderErrors().map(asPlaceholder).join(', '),
-                })
-              }}
-            </div>
-          }
-          <mat-form-field appearance="outline">
-            <mat-label>{{ i18n.t('translations.status') }}</mat-label>
-            <mat-select
-              panelClass="crm-select-panel"
-              [value]="editorModel().status"
-              (selectionChange)="setEditorStatus($event.value)"
-            >
-              <mat-option value="draft">{{ i18n.t('translations.draft') }}</mat-option>
-              <mat-option value="published">{{ i18n.t('translations.published') }}</mat-option>
-            </mat-select>
-          </mat-form-field>
-          <div class="editor-actions">
-            <button mat-button type="button" (click)="resetEditor()">
-              {{ i18n.t('common.action.cancel') }}
-            </button>
-            <button
-              mat-flat-button
-              type="submit"
-              [disabled]="store.saving() || placeholderErrors().length > 0"
-            >
-              {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.save') }}
-            </button>
-          </div>
-        </form>
-      </section>
-    }
-  </div>
-
-  <section class="panel readonly-panel">
-    <h2>{{ i18n.t('translations.readonlyTitle') }}</h2>
-    <p>{{ i18n.t('translations.readonlyDescription') }}</p>
-  </section>
-</div>
+        <button
+          mat-flat-button
+          type="submit"
+          [disabled]="store.saving() || createTargetLocales().length === 0"
+          [attr.aria-busy]="store.saving()"
+        >
+          {{ i18n.t(store.saving() ? 'web.form.saving' : 'common.action.create') }}
+        </button>
+      </div>
+    </form>
+  </app-settings-drawer>
+}

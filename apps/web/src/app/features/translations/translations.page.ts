@@ -20,7 +20,10 @@ import type { ContentTranslation, TranslationStatus } from '../../core/api/api.t
 import type { AppMessageKey } from '../../core/i18n/app-message-key';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { focusAfterNextRender } from '../../shared/a11y/focus-after-render';
+import { IconComponent, type IconName } from '../../shared/icon/icon.component';
 import { ErrorPanelComponent } from '../../shared/state/error-panel.component';
+import { SettingsDrawerComponent } from '../settings/settings-drawer.component';
+import { SettingsSectionHeaderComponent } from '../settings/settings-section-header.component';
 import { placeholderMismatches } from './translation-placeholders';
 import { TranslationConflictError, TranslationsStore } from './translations.store';
 
@@ -45,10 +48,13 @@ interface TranslationCreateModel {
   imports: [
     ErrorPanelComponent,
     FormField,
+    IconComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    SettingsDrawerComponent,
+    SettingsSectionHeaderComponent,
   ],
   providers: [TranslationsStore],
   templateUrl: './translations.page.html',
@@ -228,6 +234,10 @@ export class TranslationsPage implements OnInit {
 
   localeName(locale: SupportedLocale): string {
     return this.i18n.languageName(locale);
+  }
+
+  statusIcon(status: TranslationStatus): IconName {
+    return status === 'published' ? 'check' : status === 'missing' ? 'warning' : 'edit';
   }
 
   statusLabel(status: TranslationStatus): string {
