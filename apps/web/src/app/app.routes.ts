@@ -78,7 +78,7 @@ export const routes: Routes = [
       },
       {
         path: 'companies/:id',
-        resolve: { translations: i18nNamespaces(['companies', 'activities', 'files']) },
+        resolve: { translations: i18nNamespaces(['companies', 'contacts', 'activities', 'files']) },
         loadComponent: () =>
           import('./features/companies/company-details.page').then(
             (module) => module.CompanyDetailsPage,
@@ -92,7 +92,15 @@ export const routes: Routes = [
       },
       {
         path: 'leads/:id',
-        resolve: { translations: i18nNamespaces(['leads', 'assignments', 'customFields', 'chat']) },
+        resolve: {
+          translations: i18nNamespaces([
+            'leads',
+            'contacts',
+            'assignments',
+            'customFields',
+            'chat',
+          ]),
+        },
         loadComponent: () =>
           import('./features/leads/lead-details.page').then((module) => module.LeadDetailsPage),
       },

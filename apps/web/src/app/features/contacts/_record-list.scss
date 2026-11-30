@@ -1,0 +1,136 @@
+// Shared parts of the lead, contact and company lists that sit on top of the global
+// .l-page / .l-toolbar / .c-table primitives: row links, owner cells, empty and
+// notice blocks, menu checks and the small-screen toolbar.
+@mixin styles {
+  .l-toolbar .c-segment > button app-icon {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+  }
+
+  .menu-check {
+    width: var(--size-icon-sm);
+    height: var(--size-icon-sm);
+    margin-inline-start: var(--space-3);
+  }
+
+  .c-table-row {
+    position: relative;
+  }
+
+  .row-link {
+    color: inherit;
+    text-decoration: none;
+
+    &::after {
+      position: absolute;
+      inset: 0;
+      content: '';
+    }
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    &:focus-visible::after {
+      outline: 2px solid var(--color-border-focus);
+      outline-offset: -2px;
+    }
+  }
+
+  .row-actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: flex-end;
+
+    app-icon {
+      width: var(--size-icon-md);
+      height: var(--size-icon-md);
+    }
+  }
+
+  .c-table-row .col-created {
+    font-weight: 500;
+  }
+
+  .c-table-row .c-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ellipsis {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .owner-cell {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .table-empty {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-3);
+    padding: var(--space-12) var(--space-4);
+    border-block-start: 1px solid var(--color-border-strong);
+    color: var(--color-text-secondary);
+    text-align: center;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .list-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border-default);
+    border-radius: var(--radius-control);
+    background: var(--color-bg-surface);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+
+    &.critical {
+      border-color: var(--color-border-critical);
+      color: var(--color-text-critical);
+    }
+
+    > div {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+  }
+
+  .load-more-page {
+    align-self: center;
+  }
+
+  @media (max-width: 700px) {
+    .l-page-header {
+      flex-wrap: wrap;
+    }
+    .l-page-header .l-page-actions {
+      min-width: 0;
+      flex-wrap: wrap;
+      flex-shrink: 1;
+    }
+    .l-toolbar .c-search-field {
+      width: 100%;
+    }
+    .l-toolbar .l-toolbar-spacer {
+      display: none;
+    }
+  }
+}
