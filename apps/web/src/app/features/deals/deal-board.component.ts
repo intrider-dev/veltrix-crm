@@ -10,7 +10,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import type { Deal, PipelineStageRecord } from '../../core/api/api.types';
 import { Permissions } from '../../core/auth/permissions';
@@ -47,7 +46,7 @@ interface StageSummary {
 
 @Component({
   selector: 'app-deal-board',
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, IconComponent, RouterLink],
+  imports: [CdkDrag, CdkDropList, CdkDropListGroup, IconComponent],
   template: `
     <nav class="stage-switch" [attr.aria-label]="i18n.t('sales.deal.stages')">
       @for (lane of lanes(); track lane.stage.id; let index = $index) {
@@ -139,7 +138,7 @@ interface StageSummary {
                   <h3 class="t-body-md-strong">
                     <a
                       class="deal-link"
-                      [routerLink]="['/deals', deal.id]"
+                      [attr.href]="'/deals/' + deal.id"
                       [attr.aria-describedby]="'deal-move-hint'"
                       (keydown)="onCardKey($event, deal, stageIndex)"
                       >{{ deal.name }}</a

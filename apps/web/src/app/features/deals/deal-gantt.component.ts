@@ -10,7 +10,6 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
 
 import type { Deal } from '../../core/api/api.types';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -42,7 +41,6 @@ interface GanttRow {
 
 @Component({
   selector: 'app-deal-gantt',
-  imports: [RouterLink],
   template: `
     <section class="gantt" [attr.aria-busy]="store.loading()">
       <div #scroller class="gantt-scroll">
@@ -82,7 +80,7 @@ interface GanttRow {
                 <div class="name-cell">
                   <a
                     class="deal-link t-body-md-strong"
-                    [routerLink]="['/deals', row.deal.id]"
+                    [attr.href]="'/deals/' + row.deal.id"
                     (click)="openFrom($event, row.deal)"
                     >{{ row.deal.name }}</a
                   >
@@ -127,7 +125,7 @@ interface GanttRow {
           <ul>
             @for (deal of unscheduled(); track deal.id) {
               <li>
-                <a [routerLink]="['/deals', deal.id]" (click)="openFrom($event, deal)">{{
+                <a [attr.href]="'/deals/' + deal.id" (click)="openFrom($event, deal)">{{
                   deal.name
                 }}</a>
               </li>
