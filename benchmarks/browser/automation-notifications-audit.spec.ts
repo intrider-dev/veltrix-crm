@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   createContact,
@@ -24,23 +24,15 @@ test("an enabled automation creates a localized notification and auditable event
   const ruleName = `Notify contact owner ${suffix}`;
   const notificationTitle = `Automation ${suffix}`;
 
-  await page.getByRole("button", { name: "Add rule", exact: true }).click();
-  const editor = page.locator("form.feature-form");
+  await page.getByRole("link", { name: "New rule", exact: true }).click();
+  const editor = page.locator("app-automation-editor form");
   await editor.getByLabel("Name", { exact: true }).fill(ruleName);
-  await page
-    .getByRole("combobox", { name: "Trigger", exact: true })
-    .selectOption("record_created");
-  await page
-    .getByRole("combobox", { name: "Record type", exact: true })
-    .selectOption("contact");
-  await editor.getByLabel("Condition field", { exact: true }).fill("status");
-  await page
-    .getByRole("combobox", { name: "Comparator", exact: true })
-    .selectOption("equals");
-  await editor.getByLabel("Condition value", { exact: true }).fill("active");
-  await page
-    .getByRole("combobox", { name: "Action", exact: true })
-    .selectOption("create_notification");
+  await chooseOption(page, "Trigger", "Record created");
+  await chooseOption(page, "Record type", "Contact");
+  await editor.getByLabel("Condition field 1", { exact: true }).fill("status");
+  await chooseOption(page, "Comparator 1", "Equals");
+  await editor.getByLabel("Condition value 1", { exact: true }).fill("active");
+  await chooseOption(page, "Action 1", "Create notification");
   await editor.getByLabel("Action parameters (JSON)", { exact: true }).fill(
     JSON.stringify({
       recipientId: session.user.id,
@@ -48,23 +40,23 @@ test("an enabled automation creates a localized notification and auditable event
       messageParams: { title: notificationTitle },
     }),
   );
-  await editor.getByRole("button", { name: "Create", exact: true }).click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
 
   const rule = page
-    .locator(".record-list article")
+    .locator(".rule-table .rule-row")
     .filter({ hasText: ruleName });
   await expect(rule).toBeVisible();
+  const ruleSwitch = rule.getByRole("switch", { name: ruleName, exact: true });
+  await expect(ruleSwitch).toHaveAttribute("aria-checked", "false");
   const enableResponsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === "PATCH" &&
       response.url().includes("/automations/") &&
       response.url().endsWith("/enabled"),
   );
-  await rule.getByRole("button", { name: "Disabled", exact: true }).click();
+  await ruleSwitch.click();
   expect((await enableResponsePromise).status()).toBe(200);
-  await expect(
-    rule.getByRole("button", { name: "Enabled", exact: true }),
-  ).toBeVisible();
+  await expect(ruleSwitch).toHaveAttribute("aria-checked", "true");
 
   const contactId = await createContact(
     page,
@@ -93,3 +85,12 @@ test("an enabled automation creates a localized notification and auditable event
   await expect(auditEvent).toBeVisible();
   assertNoBrowserErrors();
 });
+
+async function chooseOption(
+  page: Page,
+  combobox: string,
+  option: string,
+): Promise<void> {
+  await page.getByRole("combobox", { name: combobox, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}

@@ -18,9 +18,9 @@ test("captures real application portfolio views", async ({
 
   await capture(page, testInfo, "dashboard", "/dashboard", async () => {
     await expect(
-      page.getByRole("heading", { name: /^Welcome,/, level: 1 }),
+      page.getByRole("heading", { name: "Dashboard", level: 1 }),
     ).toBeVisible();
-    await expect(page.locator(".kpi-grid")).toBeVisible();
+    await expect(page.locator(".overview-workspace")).toBeVisible();
   });
   await capture(page, testInfo, "contacts-grid", "/contacts", async () => {
     await expect(firstGridDataRow(page)).toBeVisible();
@@ -44,7 +44,9 @@ test("captures real application portfolio views", async ({
     await expect(
       page.getByRole("heading", { name: "Reports", level: 1 }),
     ).toBeVisible();
-    await expect(page.getByRole("columnheader", { name: "Won" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Lead funnel", level: 2 }),
+    ).toBeVisible();
   });
 
   await page.goto("/contacts");
@@ -80,7 +82,7 @@ test("captures real application portfolio views", async ({
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await capture(page, testInfo, "dashboard-dark", "/dashboard", async () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.locator(".kpi-grid")).toBeVisible();
+    await expect(page.locator(".overview-workspace")).toBeVisible();
   });
   assertNoBrowserErrors();
 });
