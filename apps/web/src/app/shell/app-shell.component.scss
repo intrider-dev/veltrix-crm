@@ -133,9 +133,19 @@
     white-space: nowrap;
   }
 
+  .nav-count {
+    flex: 0 0 auto;
+    color: var(--color-text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+
   &.selected {
     color: var(--color-text-on-inverse);
     background: var(--color-bg-inverse);
+
+    .nav-count {
+      color: inherit;
+    }
   }
 }
 
@@ -408,6 +418,7 @@ main {
     .workspace-text,
     .workspace-chevron,
     .nav-label,
+    .nav-count,
     .account-text {
       display: none;
     }
@@ -451,6 +462,7 @@ main {
   .workspace-text,
   .workspace-chevron,
   .nav-label,
+  .nav-count,
   .account-text,
   .collapse-toggle {
     display: none;

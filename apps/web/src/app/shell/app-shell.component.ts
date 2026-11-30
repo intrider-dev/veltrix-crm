@@ -29,7 +29,7 @@ import {
 } from 'rxjs';
 
 import { ApiClient } from '../core/api/api-client.service';
-import type { SearchResult } from '../core/api/api.types';
+import type { NavigationCounts, SearchResult } from '../core/api/api.types';
 import { AuthStore } from '../core/auth/auth.store';
 import { Permissions, type Permission } from '../core/auth/permissions';
 import type { AppMessageKey } from '../core/i18n/app-message-key';
@@ -49,6 +49,7 @@ interface NavItem {
   readonly icon: IconName;
   readonly exact?: boolean;
   readonly permission?: Permission;
+  readonly count?: keyof NavigationCounts;
 }
 
 interface NavGroup {
@@ -68,6 +69,9 @@ const resultGroupKeys: Record<SearchResult['entityType'], AppMessageKey> = {
   lead: 'web.search.groupLeads',
   note: 'web.search.groupNotes',
 };
+
+/** Counters refresh on navigation once they are older than this. */
+const navCountsMaxAgeMs = 30_000;
 
 const resultIcons: Record<SearchResult['entityType'], IconName> = {
   deal: 'deal',
@@ -193,6 +197,9 @@ const resultIcons: Record<SearchResult['entityType'], IconName> = {
                 >
                   <app-icon [name]="item.icon" />
                   <span class="nav-label t-label-md">{{ i18n.t(item.key) }}</span>
+                  @if (countFor(item); as count) {
+                    <span class="nav-count t-caption-md">{{ count }}</span>
+                  }
                 </a>
               }
             </div>
@@ -438,19 +445,41 @@ export class AppShellComponent {
       id: 'work',
       items: [
         { path: '/dashboard', key: 'common.nav.dashboard', icon: 'dashboard', exact: true },
-        { path: '/deals', key: 'common.nav.deals', icon: 'deal', permission: 'deals.read' },
-        { path: '/projects', key: 'common.nav.projects', icon: 'project' },
-        { path: '/leads', key: 'common.nav.leads', icon: 'lead', permission: 'leads.read' },
+        {
+          path: '/deals',
+          key: 'common.nav.deals',
+          icon: 'deal',
+          permission: 'deals.read',
+          count: 'openDeals',
+        },
+        {
+          path: '/projects',
+          key: 'common.nav.projects',
+          icon: 'project',
+          count: 'activeProjects',
+        },
+        {
+          path: '/leads',
+          key: 'common.nav.leads',
+          icon: 'lead',
+          permission: 'leads.read',
+          count: 'openLeads',
+        },
         { path: '/contacts', key: 'common.nav.contacts', icon: 'contact' },
         { path: '/companies', key: 'common.nav.companies', icon: 'building' },
-        { path: '/activities', key: 'common.nav.activities', icon: 'activity' },
+        {
+          path: '/activities',
+          key: 'common.nav.activities',
+          icon: 'activity',
+          count: 'myOpenTasks',
+        },
         { path: '/calendar', key: 'common.nav.calendar', icon: 'calendar' },
       ],
     },
     {
       id: 'more',
       items: [
-        { path: '/mail', key: 'common.nav.mailbox', icon: 'mail' },
+        { path: '/mail', key: 'common.nav.mailbox', icon: 'mail', count: 'unreadMail' },
         { path: '/reports', key: 'common.nav.reports', icon: 'report', permission: 'reports.read' },
         {
           path: '/automations',
@@ -475,6 +504,7 @@ export class AppShellComponent {
       }))
       .filter((group) => group.items.length > 0),
   );
+  readonly navCounts = signal<NavigationCounts | null>(null);
   readonly activeResult = signal(0);
   readonly groupedResults = computed<readonly ResultGroup[]>(() => {
     const groups = new Map<AppMessageKey, { result: SearchResult; index: number }[]>();
@@ -501,6 +531,7 @@ export class AppShellComponent {
   private readonly injector = inject(Injector);
   private readonly overlayContainer = inject(OverlayContainer);
   private readonly searchTerms = new Subject<string>();
+  private navCountsLoadedAt = 0;
 
   constructor() {
     effect((onCleanup) => {
@@ -519,12 +550,20 @@ export class AppShellComponent {
       mobileQuery.addEventListener('change', listener);
       this.destroyRef.onDestroy(() => mobileQuery.removeEventListener('change', listener));
     }
+    effect(() => {
+      const workspaceId = this.workspace.id();
+      this.navCounts.set(null);
+      if (workspaceId) void this.refreshNavCounts(workspaceId);
+    });
     this.router.events
       .pipe(
         filter((event): event is NavigationEnd => event instanceof NavigationEnd),
         takeUntilDestroyed(),
       )
       .subscribe(() => {
+        const workspaceId = this.workspace.id();
+        if (workspaceId && Date.now() - this.navCountsLoadedAt > navCountsMaxAgeMs)
+          void this.refreshNavCounts(workspaceId);
         this.mobileOpen.set(false);
         // The shell main element is stable across child-route navigation, so
         // it does not need an Angular after-render registration per route.
@@ -622,6 +661,23 @@ export class AppShellComponent {
       await this.router.navigateByUrl('/dashboard');
     } finally {
       this.workspaceSwitching.set(false);
+    }
+  }
+
+  countFor(item: NavItem): number | null {
+    const counts = this.navCounts();
+    if (!item.count || !counts) return null;
+    const value = counts[item.count];
+    return typeof value === 'number' && value > 0 ? value : null;
+  }
+
+  private async refreshNavCounts(workspaceId: string): Promise<void> {
+    this.navCountsLoadedAt = Date.now();
+    try {
+      const counts = await this.api.navigationCounts(workspaceId);
+      if (this.workspace.id() === workspaceId) this.navCounts.set(counts);
+    } catch {
+      // Counters are a hint; the navigation works without them.
     }
   }
 
